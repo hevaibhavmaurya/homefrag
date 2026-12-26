@@ -2,10 +2,15 @@
 import * as T from 'three'
 import { glowSprite, MAT } from './models.ts'
 
+import blastUrl from './media/explosion-6x6.webp'
+const atlas = new T.TextureLoader().load(blastUrl)
+atlas.colorSpace = T.SRGBColorSpace
+atlas.generateMipmaps = false
+atlas.minFilter = T.LinearFilter
 const SHARDS = 90,
   SPARKS = 26,
   TRACERS = 14,
-  RINGS = 6
+  BLASTS = 6
 const m4 = new T.Matrix4(),
   q = new T.Quaternion(),
   e = new T.Euler(),
@@ -19,7 +24,7 @@ export class Fx {
   mesh
   glows
   tracers
-  rings
+  blasts
   constructor(scene: T.Scene) {
     this.shards = []
     this.next = 0
@@ -67,23 +72,27 @@ export class Fx {
       scene.add(o)
       return { o, life: 0 }
     })
-    const rg = new T.RingGeometry(0.82, 1, 40)
-    this.rings = Array.from({ length: RINGS }, () => {
-      const o = new T.Mesh(
-        rg,
-        new T.MeshBasicMaterial({
-          color: 0xffc27a,
-          transparent: true,
-          blending: T.AdditiveBlending,
-          depthWrite: false,
-          side: T.DoubleSide,
-          toneMapped: false,
-        }),
-      )
+    this.blasts = Array.from({ length: BLASTS }, () => {
+      const map = atlas.clone()
+      map.repeat.set(1 / 6, 1 / 6)
+      const o = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false, toneMapped: false }))
       o.visible = false
       scene.add(o)
-      return { o, life: 0, size: 1 }
+      return { o, map, life: 0, size: 1 }
     })
+  }
+
+  clear() {
+    for (const list of [this.glows, this.blasts, this.tracers])
+      for (const item of list) {
+        item.life = 0
+        item.o.visible = false
+      }
+    this.shards.forEach((item, i) => {
+      item.life = 0
+      this.mesh.setMatrixAt(i, HIDE)
+    })
+    this.mesh.instanceMatrix.needsUpdate = true
   }
 
   flash(pos: T.Vector3, color: number, size: number, life = 0.12, grow = 0) {
@@ -131,12 +140,15 @@ export class Fx {
     this.burst(pos, color, Math.round(14 * Math.min(scale, 2.4)), 2.1 * Math.sqrt(scale), 0.055 * scale)
     this.flash(pos, 0xffe2a8, 0.95 * scale, 0.18, 1)
     this.flash(pos, 0xff6a20, 1.0 * scale, 0.4, 0.8)
-    const r = this.rings.find((x) => x.life <= 0)
+    const r = this.blasts.find((x) => x.life <= 0)
     if (r) {
-      r.life = 0.4
-      r.size = 0.6 * scale
+      r.life = 1.6
+      r.size = 1.08 * scale
       r.o.position.copy(pos)
-      r.o.lookAt(0, 0, 0)
+      r.o.material.rotation = Math.random() * 0.45 - 0.225
+      r.map.offset.set(0, 5 / 6)
+      r.o.material.opacity = 1
+      r.o.scale.setScalar(0.16 * r.size)
       r.o.visible = true
     }
   }
@@ -179,12 +191,15 @@ export class Fx {
         t.o.material.opacity = Math.max(0, t.life / 0.09)
         t.o.visible = t.life > 0
       }
-    for (const r of this.rings)
+    for (const r of this.blasts)
       if (r.life > 0) {
         r.life -= dt
-        const k = 1 - Math.max(0, r.life / 0.4)
-        r.o.scale.setScalar(r.size * (0.2 + k))
-        r.o.material.opacity = 1 - k
+        const age = 1.6 - r.life
+        const frame = Math.min(35, Math.floor(age < 0.42 ? age * 40 : 16.8 + (age - 0.42) * 16))
+        r.map.offset.set((frame % 6) / 6, (5 - Math.floor(frame / 6)) / 6)
+        r.o.scale.setScalar(r.size * (0.23 + 0.7 * (1 - Math.exp(-age * 12)) + age * 0.28))
+        r.o.position.y += dt * 0.31 * r.size
+        r.o.material.opacity = Math.max(0, Math.min(1, r.life * 1.7))
         r.o.visible = r.life > 0
       }
   }

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>Homefrag</title>
 <meta name="application-description" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Six guns, upgrades and a practice room for devices with no camera. A laser tag style first-person shooting game.">
-<meta name="description" content="Drones have got into your room. Turn, aim and clear them out.">
+<meta name="description" content="A mobile first-person drone survival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#e8391c">
+<meta name="theme-color" content="#0e1315">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Homefrag">
@@ -53,13 +53,15 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 </style>
 <dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are optional. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
 <main id="menu"  class="screen">
-  <b style="letter-spacing:3px;font-size:12px;color:#ffdf8b">SOLO  /  DRONE SURVIVAL</b>
+  <div id="unit"><i></i> HF &nbsp; / &nbsp; DRONE INTERCEPT</div>
+  <div id="serial">02 &nbsp; / &nbsp; STRIKER</div>
   <h1>Homefrag</h1>
-  <p>Clear waves of drones. Shoot striped crates to resupply. Hold Throw to line up a grenade.</p>
+  <p>Hold your ground. Destroy incoming drones and shoot striped crates to resupply.</p>
   <div id="best"></div>
-  <button id="inspect" style="position:fixed;top:calc(14px + var(--t));right:18px;background:#25191399;padding:8px 12px;border-radius:7px;font-size:13px">Phone check</button><button id="start" class="main">Play in my room</button>
-  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Shooting range</button><button class="plain" id="lab">Duo / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
-  <small>Stay in one clear spot. Camera stays on device. Flashing lights.<br>Drag to aim · Space to fire · R to reload · Esc to pause.</small>
+  <button id="browse">Armoury</button><button id="inspect" style="position:fixed;top:calc(14px + var(--t));right:18px;background:#25191399;padding:8px 12px;border-radius:7px;font-size:13px">Phone check</button><div class="camActions"><button id="start" class="main">Play in my room</button><button id="cameraRange" class="main">Camera range</button></div>
+  <div id="cameraError" role="alert" hidden></div>
+  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Arena range</button><button class="plain" id="lab">Duo / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
+  <small>Adults only · Private indoor spaces · Flashing lights<br>Drag to aim · Space to fire · R to reload · Esc to pause.</small>
 </main>
 
 <style>
@@ -177,6 +179,73 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 #overlay button{background:#17171bee;padding:0 12px;border-radius:9px}
 #overlay #shift{background:#ffce37;color:#191713}
 </style>
+<style>
+:root{--ivory:#f3f2e9;--yellow:#ffb941;--ink:#111819;--red:#c24122}
+html,body{background:#0b1013}
+body[data-screen=menu]{background:radial-gradient(ellipse 46% 58% at 73% 42%,#839396 0,#43545c 30%,#17262b 61%,#090f13 100%)}
+body[data-screen=menu]:before{content:"";position:fixed;inset:0;opacity:.28;background:repeating-linear-gradient(115deg,transparent 0 11%,#a4c0c414 13%,transparent 16%),linear-gradient(#0001,#0007)}
+#menu{background:linear-gradient(90deg,#090f12c9,transparent 67%);padding:6vw;gap:0}
+#menu h1{font-size:clamp(62px,9vw,152px);letter-spacing:-.045em;margin:9px 0 14px;line-height:.94}
+#menu p{color:#bbc4c6;font-size:clamp(14px,1.45vw,18px);max-width:390px;line-height:1.5;margin-bottom:23px}
+#unit,#serial{font-size:11px;letter-spacing:2.6px;font-weight:600;color:#ffc05c;display:flex;align-items:center}
+#unit i{display:inline-block;width:6px;height:13px;transform:skew(-20deg);background:#ffbd54;box-shadow:9px 0 #ffbd54,18px 0 #ffbd54;margin:0 30px 0 3px}
+#serial{position:absolute;bottom:8%;right:9%;opacity:.66;color:#dae3e3;letter-spacing:2px}
+#menu .main,.main{border-radius:3px;background:linear-gradient(115deg,#ffcb6e,#f3a729);text-transform:uppercase;letter-spacing:1.3px;color:#161d1f;font:800 19px "Saira Condensed";min-height:53px;clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%)}
+.camActions{display:flex;gap:6px;width:100%}
+.camActions button{flex:1;letter-spacing:.4px;padding:6px;font-size:clamp(14px,3.6vw,18px)}
+#cameraRange{background:#263438;color:#ffbf55;box-shadow:inset 0 0 0 1px #ffbf55}
+#cameraError{background:#171d21;color:#ffc36a;padding:8px;font-size:13px}
+#menu .row{gap:8px;width:100%;margin-top:10px;flex-wrap:wrap}
+#menu .plain{font-size:14px;flex:1;border:1px solid #b3c8d137;min-height:45px;background:#a4b6b90d;border-radius:3px}
+#menu .plain:hover,#inspect:hover{background:#ffffff24}
+#menu small{color:#90a0a5;font-size:12px;line-height:1.65}
+#inspect{background:#11191d88!important;border:1px solid #b3c8d139;border-radius:3px!important;z-index:1}
+#paused,#upgrade,#over{background:linear-gradient(135deg,#0c1216f7,#203239eb);backdrop-filter:blur(10px)}
+#guns button,#pause,#right button,#belt button{background:#11181bd6;border:1px solid #b1c8d142}
+#guns button{border-radius:3px}#guns .lit{background:#ffbc52;color:#151d20}
+#fire span{background:#172024dd;box-shadow:inset 0 0 0 2px #ffffff38;font-size:16px;letter-spacing:2px;text-transform:uppercase}
+#fire{background:conic-gradient(#ffbd51 calc(var(--load,1)*360deg),#13181cb0 0)!important}
+#tl,#hp{padding:6px 12px;background:linear-gradient(90deg,#10191de0,transparent);border-left:3px solid #fcb954}
+#tl .big{font-size:25px}#tl span{font-size:13px}
+#banner{pointer-events:none}#b-sub{font-size:14px}#menu>*{max-width:min(42vw,440px)}
+#best{color:#ffc566;font-size:13px}
+@media(orientation:portrait){
+body[data-screen=menu]{background:radial-gradient(ellipse 84% 42% at 55% 25%,#82959d 0,#405157 36%,#17272c 60%,#090f13 100%)}
+#menu{background:linear-gradient(0deg,#080e12 8%,#090f12b8 41%,transparent 63%);padding:6vw 6vw max(4vh,env(safe-area-inset-bottom))}
+#menu>*{max-width:100%}#menu h1{font-size:min(20vw,11vh);margin:8px 0 10px}
+#menu p{font-size:14px;margin-bottom:14px}#serial{right:auto;top:calc(26px + var(--t));left:6vw;bottom:auto;font-size:10px}
+#menu small{font-size:11px}
+}
+@media(max-height:560px){#menu{padding:10px 5vw}#menu h1{font-size:13vh;margin:6px 0}#menu p,#serial{display:none}#menu small{font-size:10px;margin-top:5px}#menu .main,#menu .plain{min-height:38px;font-size:13px}}
+</style>
+<style>
+#browse{position:fixed;right:128px;top:calc(14px + var(--t));padding:8px 12px;font-size:13px;background:#11191d99;border:1px solid #ffbd54a0;color:#ffce77;border-radius:3px}
+body.viewing #menu{display:none}
+#armoury{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(18px + var(--t)) 5vw calc(22px + var(--b));background:linear-gradient(#04101455,transparent 30%,transparent 60%,#040b0fb0)}
+#armoury nav,#readout,#changer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#armoury nav button,#changer button{border:1px solid #a4bac066;background:#18232a9e;padding:8px 16px;border-radius:4px;font-size:14px}
+#armoury header{margin-top:2vh}
+#armoury h2{font-size:clamp(36px,6vw,72px);text-transform:uppercase}
+#category{color:#ffc35c;font-size:11px;letter-spacing:3px;white-space:pre}
+#spin{touch-action:none;position:absolute;inset:20% 0 29%;cursor:grab}
+#changer{margin:0 auto 15px;max-width:430px}
+#changer input{accent-color:#ffbf55;max-width:34vw}
+#changer button{font-size:24px;line-height:1.1;min-width:48px}
+#changer label{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:2px;text-transform:uppercase}
+#readout{border-top:1px solid #f0ead336;padding-top:10px}
+#specs{display:flex;gap:4vw}
+#specs div{color:#b9cace;font-size:10px;letter-spacing:1px}
+#specs b{display:block;font:800 29px/1.1 "Saira Condensed";color:var(--ivory)}
+#armoury .main{min-height:42px}
+#armoury footer,#armoury nav{z-index:1}
+@media(orientation:portrait){#serial{display:none}#readout{flex-direction:column}#specs{gap:8vw}#selectGun{width:100%}#spin{inset:20% 0 28%}#armoury header{margin-top:6vh}}
+</style>
+<section id="armoury" hidden>
+<div><nav><button id="backToMenu">‹ &nbsp; Back</button><button id="switchTab">Drones</button></nav>
+<header><div id="category"></div><h2 id="designation"></h2></header></div>
+<div id="spin" aria-label="Drag to rotate"></div>
+<footer><div id="changer"><button id="prevModel" aria-label="Previous">‹</button><label>Zoom <input id="magnify" type="range" min=".6" max="2" step=".05" value="1"></label><button id="nextModel" aria-label="Next">›</button></div>
+<div id="readout"><div id="specs"></div><button id="selectGun" class="main">Equip weapon</button></div></footer></section>
 <script type="module" src="src/main.ts"></script>
 </body>
 </html>

@@ -156,7 +156,13 @@ export class Game {
     this.camera = new T.PerspectiveCamera(PLAYER.fov, 1, 0.02, 40)
     this.scene.add(this.camera)
     this.scene.environment = this.makeLight()
-    this.scene.environmentIntensity = 0.85
+    this.scene.environmentIntensity = 1.25
+    const edge = new T.DirectionalLight(0xabdaff, 3.3)
+    edge.position.set(-2, 2, -3)
+    this.scene.add(edge)
+    const warm = new T.DirectionalLight(0xffb269, 1.15)
+    warm.position.set(3, 0.2, -2)
+    this.scene.add(warm)
     const sun = new T.DirectionalLight(0xfff1dc, 2.2)
     sun.position.set(2, 5, 3)
     this.scene.add(sun)
@@ -169,7 +175,7 @@ export class Game {
     this.pickups = []
     this.queue = []
     this.hold = new T.Group()
-    this.hold.scale.setScalar(0.74)
+    this.hold.scale.setScalar(0.83)
     this.camera.add(this.hold)
     this.guns = GUNS.map((c) => {
       const m = makeGun(c.model)
@@ -177,7 +183,7 @@ export class Game {
       this.hold.add(m.g)
       return { ...c, ...m, reserve: c.mag * 2, ammo: c.mag, slideZ: m.slide.position.z }
     })
-    this.gunIx = 0
+    this.gunIx = 3
     this.aiming = false
     this.zoom = 0
     this.recoil = 0
@@ -237,7 +243,7 @@ export class Game {
   // ---------- menu picture ----------
   showcase() {
     this.stage = new T.Group()
-    this.actors = (['shellback', 'gnat', 'lancer'] as const).map((t) => {
+    this.actors = (['lancer'] as const).map((t) => {
       const d = makeDrone(t)
       this.stage.add(d.g)
       return d
@@ -250,32 +256,20 @@ export class Game {
     this.stage.visible = true
     this.camera.quaternion.identity()
     this.setFov(PLAYER.fov * (tall ? 1 : 0.8))
-    const small = tall && innerHeight < 720
-    this.stage.position.set(0, small ? 0.36 : 0, small ? -0.45 : 0)
-    const [s, g, l] = this.actors,
-      spots = tall
-        ? [
-            [0.0, 0.2, -1.55],
-            [-0.22, 0.74, -1.85],
-            [0.26, 0.92, -2.4],
-          ]
-        : [
-            [0.55, 0.0, -1.35],
-            [0.2, 0.42, -1.7],
-            [1.12, 0.42, -2.0],
-          ]
-    ;[s, g, l].forEach((d, i) => {
-      d.g.position.set(spots[i][0], spots[i][1] + Math.sin(t * 1.4 + i * 2) * 0.025, spots[i][2])
-      d.g.rotation.set(
-        0.08,
-        Math.sin(t * 0.6 + i) * 0.35 + (i === 1 ? 0.35 : i === 2 ? -0.5 : -0.12),
-        Math.sin(t + i) * 0.05,
-      )
-      d.rotors.forEach((r) => (r.rotation.y += dt * 26))
-    })
-    s.shells!.forEach((h) => (h.rotation.y = h.userData.s * (0.35 + Math.sin(t * 0.9) * 0.25)))
+    const hero = this.actors[0]
+    const viewHeight = 2 * Math.tan((this.camera.fov * Math.PI) / 360)
+    const width = viewHeight * this.camera.aspect
+    const size = Math.min(tall ? 0.49 : 0.54, width * (tall ? 0.82 : 0.51))
+    const hover = this.calm ? 0 : Math.sin(t * 1.5) * 0.009
+    hero.g.scale.setScalar(size / 0.84)
+    hero.g.position.set(tall ? 0 : width * 0.206, viewHeight * (tall ? 0.216 : 0.045) + hover, -1)
+    hero.g.rotation.set(
+      0.29 + 0.025 * Math.sin(t),
+      -0.46 + 0.125 * Math.sin(t * 0.58),
+      -0.095 + 0.026 * Math.cos(t),
+    )
+    hero.rotors.forEach((r, i) => (r.rotation.y += dt * (i % 2 ? 33 : -33)))
   }
-
   // ---------- run ----------
   start(realCamera: boolean) {
     this.aiming = false
@@ -308,6 +302,7 @@ export class Game {
     this.nextWave()
   }
   clear() {
+    this.fx.clear()
     this.grenades.clear()
     for (const list of [this.drones, this.bolts, this.pickups]) {
       list.forEach((d) => {
@@ -894,24 +889,48 @@ export class Game {
       z = this.zoom,
       bob = this.calm ? 0 : Math.sin(this.time * 1.7) * 0.0025,
       k = this.tall ? 1 : 1.05
-    const sx = (this.tall ? 0.068 : 0.15) * k,
-      sy = this.tall ? -0.115 : -0.1,
-      sight = (g.model === 'sidekick' ? 0.064 : g.model === 'chatter' ? 0.073 : 0.065) * 0.74 + 0.006
+    const sx = (this.tall ? 0.067 : 0.121) * k,
+      sy = this.tall ? -0.125 : -0.132,
+      sight = g.sight * 0.83
+    const fraction = this.reloading > 0 ? 1 - this.reloading / this.reloadMax : 0
+    const out =
+      T.MathUtils.smoothstep(fraction, 0.13, 0.44) * (1 - T.MathUtils.smoothstep(fraction, 0.55, 0.77))
+    const impulse = this.camera.quaternion
+    this.delta.copy(this.lastAim).invert().multiply(impulse)
+    this.lastAim.copy(impulse)
+    const follow = 1 - Math.exp(-dt * (g.model === 'sidekick' ? 15 : g.model === 'rifle' ? 7.5 : 9))
+    this.lag.x += (-T.MathUtils.clamp(this.delta.x * 6, -0.14, 0.14) - this.lag.x) * follow
+    this.lag.y += (-T.MathUtils.clamp(this.delta.y * 6, -0.16, 0.16) - this.lag.y) * follow
+    const weight = this.calm ? 0 : 1 - z * 0.8
     this.hold.position.set(
-      sx * (1 - z),
-      sy + z * (-sight - sy) + bob - rl * 0.07 - this.draw * 0.16,
-      -0.34 + this.recoil * 0.02 + z * 0.02,
+      sx * (1 - z) + this.lag.y * 0.05 * weight,
+      sy + z * (-sight - sy) + bob - rl * 0.045 - this.draw * 0.16,
+      -0.365 + this.recoil * 0.024 + z * 0.018,
     )
     this.hold.rotation.set(
-      this.recoil * 0.075 * (1 - z * 0.6) + rl * 0.5 - this.draw * 0.6,
-      (1 - z) * 0.09 + rl * 0.2,
-      rl * 0.5,
+      this.recoil * 0.084 * (1 - z * 0.6) +
+        rl * 0.34 -
+        this.draw * 0.6 +
+        this.lag.x * weight +
+        0.045 * (1 - z),
+      0.152 * (1 - z) + rl * 0.23 + this.lag.y * weight,
+      -0.06 * (1 - z) + rl * 0.69 + this.lag.y * 0.28 * weight,
     )
-    g.support.position.y = -0.01 - rl * 0.105
-    g.support.rotation.x = rl * 0.7
+    g.magazine.position.set(-out * 0.052, -out * 0.205, out * 0.052)
+    g.magazine.rotation.z = out * 0.15
+    g.support.position.y = (g.model === 'sidekick' ? -0.045 : -0.022) - out * 0.18
+    g.support.position.z = T.MathUtils.lerp(
+      g.model === 'sidekick' ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246,
+      -0.086,
+      rl,
+    )
+    g.support.rotation.x = -0.18 + rl * 0.75
     g.slide.position.z = g.slideZ + Math.min(this.recoil, 1) * 0.03
     this.muzzleLight.position.set(sx, sy, -0.7)
   }
+  lastAim = new T.Quaternion()
+  delta = new T.Quaternion()
+  lag = new T.Vector2()
   jolt() {
     // screen shake is added after aiming so it never moves your real aim
     if (this.shake > 0 && !this.calm) {

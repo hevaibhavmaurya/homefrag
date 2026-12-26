@@ -19,7 +19,7 @@ const types: Record<string, string> = {
   '.css': 'text/css',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
-  '.png': 'image/png',
+  '.png': 'image/png', '.webp':'image/webp',
 }
 const server = createServer(async (req, res) => {
   const path = new URL(req.url || '/', 'http://localhost').pathname

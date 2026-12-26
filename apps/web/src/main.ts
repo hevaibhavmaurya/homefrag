@@ -1,3 +1,4 @@
+import { armoury } from './viewer.ts'
 import { capabilities, FrameMonitor } from '../../../packages/device-check/index.ts'
 const monitor = new FrameMonitor()
 import './lab.tsx'
@@ -171,7 +172,20 @@ async function begin(wantCamera: boolean, range = false) {
   try {
     // motion has to be asked first, while the tap still counts
     const motion = await aim.start()
-    if (wantCamera && !video.srcObject) usingCamera = await startCamera(video)
+    $('cameraError').hidden = true
+    if (wantCamera) {
+      if (!(video.srcObject as MediaStream | null)?.active) usingCamera = await startCamera(video)
+      else usingCamera = true
+      if (!usingCamera) {
+        window.removeEventListener('deviceorientation', aim.onEvent)
+        aim.seen = false
+        $('cameraError').textContent =
+          'Camera unavailable. Allow camera access and retry in an HTTPS browser, or choose Solo arena.'
+        $('cameraError').hidden = false
+        if (game.state !== 'menu') $('home').click()
+        return
+      }
+    }
     if (!wantCamera) {
       stopCamera(video)
       usingCamera = false
@@ -186,8 +200,7 @@ async function begin(wantCamera: boolean, range = false) {
     $('aim').classList.remove('lit')
     keepAwake(true)
     show('play')
-    if (wantCamera && !usingCamera) toast('No camera here, so you are in the practice room')
-    else if (!motion) toast('Drag the screen to look around')
+    if (!motion) toast('Drag the screen to look around')
   } finally {
     busy = false
     body.classList.remove('busy')
@@ -224,9 +237,10 @@ $('height').oninput = () => {
   layout()
 }
 layout()
+$('cameraRange').onclick = () => begin(true, true)
 $('start').onclick = () => begin(true)
 $('practice').onclick = () => begin(false)
-$('again').onclick = () => begin(usingCamera)
+$('again').onclick = () => begin(usingCamera, game.range)
 $('home').onclick = $('quit').onclick = () => {
   wipe()
   window.removeEventListener('deviceorientation', aim.onEvent)
@@ -410,7 +424,7 @@ function hud() {
 
   put('score', game.score.toLocaleString())
   put('health', Math.ceil(game.health))
-  put('wave', game.range ? 'Range' : `Wave ${game.wave}`)
+  put('wave', (usingCamera ? 'CAM · ' : '') + (game.range ? 'Range' : `Wave ${game.wave}`))
   put('left', game.range ? game.kills + ' down' : `${game.drones.length + game.queue.length} left`)
   $('hbar').style.transform = `scaleX(${game.health / game.mods.maxHealth})`
   $('hp').classList.toggle('low', game.health < 30)
@@ -462,7 +476,12 @@ let accumulator = 0
 let prev = performance.now(),
   slow = 0,
   frames = 0
+const displayModel = armoury(game)
 function tick(dt: number) {
+  if (displayModel(dt)) {
+    game.render()
+    return
+  }
   if (game.state === 'menu') game.drawMenu(dt)
   else {
     if (keys.size) {

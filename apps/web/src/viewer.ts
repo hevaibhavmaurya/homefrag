@@ -1,0 +1,155 @@
+import * as T from 'three'
+import { DRONES, GUNS } from '../../../packages/content/index.ts'
+import { makeDrone } from './models.ts'
+import type { Game } from './game.ts'
+
+export function armoury(game: Game) {
+  const el = (id: string) => document.getElementById(id)!
+  const pivot = new T.Group()
+  const root = el('armoury'),
+    pad = el('spin'),
+    zoom = el('magnify') as HTMLInputElement
+  const drones = Object.keys(DRONES) as (keyof typeof DRONES)[]
+  let index = game.gunIx,
+    air = false,
+    extent = 1,
+    height = 1,
+    first = 0
+  let spin: T.Object3D[] = []
+  const objects = new Map<string, T.Group>()
+  game.scene.add(pivot)
+  pivot.visible = false
+  function update() {
+    const spec = GUNS[index],
+      kind = drones[index],
+      d = DRONES[kind]
+    let object: T.Group
+    if (!air) {
+      const gun = game.guns[index]
+      if (!objects.has(spec.id)) {
+        const copy = new T.Group()
+        for (const part of gun.g.children)
+          if (part !== gun.support && part !== gun.grip) {
+            const item = part.clone()
+            if (part === gun.magazine) {
+              item.position.set(0, 0, 0)
+              item.rotation.set(0, 0, 0)
+            }
+            if (part === gun.slide) item.position.z = 0
+            copy.add(item)
+          }
+        objects.set(spec.id, copy)
+      }
+      object = objects.get(spec.id)!
+      spin = []
+    } else {
+      const item = makeDrone(kind)
+      spin = item.rotors
+      object = item.g
+      item.pods?.forEach((pod, i) =>
+        pod.position.set(0.86 * Math.cos(i * 2.094), 0.62 * Math.sin(i * 2.094), 0.18),
+      )
+    }
+    pivot.clear()
+    pivot.rotation.set(0, 0, 0)
+    pivot.scale.setScalar(1)
+    object.position.set(0, 0, 0)
+    object.updateMatrixWorld()
+    const bounds = new T.Box3().setFromObject(object),
+      dimensions = bounds.getSize(new T.Vector3())
+    extent = Math.max(dimensions.x, dimensions.z)
+    height = dimensions.y
+    object.position.sub(bounds.getCenter(new T.Vector3()))
+    pivot.add(object)
+    pivot.rotation.set(air ? 0.26 : 0.18, air ? -0.43 : 1.29, air ? -0.06 : -0.1, 'YXZ')
+    zoom.value = '1'
+    el('category').textContent =
+      (air ? 'AIRFRAME' : 'WEAPON') + '   /   0' + (index + 1) + '   OF   0' + (air ? 4 : 6)
+    el('designation').textContent = air ? d.name : spec.name
+    const data = air
+      ? [
+          [d.health, 'HEALTH'],
+          [d.damage, 'DAMAGE'],
+          [d.burst, 'BURST'],
+          [d.charge + 's', 'CHARGE'],
+        ]
+      : [
+          [spec.pellets * spec.damage, 'DAMAGE'],
+          [spec.rpm, 'RPM'],
+          [spec.mag, 'MAG'],
+          [spec.reload + 's', 'RELOAD'],
+        ]
+    el('specs').replaceChildren(
+      ...data.map(([v, label]) => {
+        const cell = document.createElement('div'),
+          n = document.createElement('b')
+        n.textContent = String(v)
+        cell.append(n, String(label))
+        return cell
+      }),
+    )
+    el('selectGun').hidden = air
+    el('switchTab').textContent = air ? 'Weapons' : 'Drones'
+  }
+  function close() {
+    root.hidden = true
+    pivot.visible = false
+    pivot.clear()
+    game.stage.visible = true
+    document.body.classList.remove('viewing')
+  }
+  el('browse').onclick = () => {
+    index = game.gunIx
+    air = false
+    root.hidden = false
+    pivot.visible = true
+    game.stage.visible = false
+    document.body.classList.add('viewing')
+    update()
+  }
+  el('backToMenu').onclick = close
+  el('selectGun').onclick = () => {
+    game.gunIx = index
+    close()
+  }
+  el('switchTab').onclick = () => {
+    air = !air
+    index = air ? 0 : game.gunIx
+    update()
+  }
+  function cycle(n: number) {
+    const len = air ? drones.length : GUNS.length
+    index = (index + len + n) % len
+    update()
+  }
+  el('prevModel').onclick = () => cycle(-1)
+  el('nextModel').onclick = () => cycle(1)
+  pad.onpointerdown = (e) => {
+    pad.setPointerCapture(e.pointerId)
+    first = e.clientX
+  }
+  pad.onpointermove = (e) => {
+    if (!pad.hasPointerCapture(e.pointerId)) return
+    pivot.rotation.y += (e.clientX - first) * 0.013
+    pivot.rotation.x = T.MathUtils.clamp(pivot.rotation.x + e.movementY * 0.009, -1.32, 1.32)
+    first = e.clientX
+  }
+  window.addEventListener('keydown', (e) => {
+    if (root.hidden) return
+    if (e.key === 'Escape') close()
+    if (e.key === 'ArrowRight') cycle(1)
+    if (e.key === 'ArrowLeft') cycle(-1)
+  })
+  return (dt: number) => {
+    if (root.hidden) return false
+    game.camera.quaternion.identity()
+    game.setFov(36)
+    const h = 2 * Math.tan(Math.PI / 10) * 2
+    pivot.position.set(0, h * 0.035, -2)
+    pivot.scale.setScalar(
+      Math.min((h * game.camera.aspect * 0.75) / extent, (h * 0.46) / height) * Number(zoom.value),
+    )
+    spin.forEach((r, i) => (r.rotation.y += dt * (i % 2 ? 15 : -15)))
+    return true
+  }
+}

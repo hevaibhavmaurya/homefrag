@@ -94,6 +94,7 @@ export async function startCamera(video: HTMLVideoElement) {
     await video.play()
     return true
   } catch (err) {
+    stopCamera(video)
     console.info('Camera not available:', err instanceof Error ? err.name : 'Denied')
     return false
   }

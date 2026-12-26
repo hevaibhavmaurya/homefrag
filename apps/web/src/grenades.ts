@@ -3,7 +3,6 @@ import type { Game } from './game.ts'
 import type { RigidBody, World } from '@dimforge/rapier3d-deterministic-compat'
 import { MATCH, ORDNANCE } from '../../../packages/content/index.ts'
 import { sfx } from './audio.ts'
-import { glowTexture } from './models.ts'
 type Engine = typeof import('@dimforge/rapier3d-deterministic-compat').default
 let loading: Promise<Engine> | undefined
 const colors = [0xffb32e, 0x56c6d2, 0xfffaf0]
@@ -163,8 +162,8 @@ export class Grenades {
     if (ORDNANCE[kind] === 'Smoke') {
       const group = new T.Group(),
         material = new T.SpriteMaterial({
-          map: glowTexture(),
-          color: 0xabbec9,
+          map: smoke,
+          color: 0x858686,
           transparent: true,
           depthWrite: false,
         })
@@ -204,3 +203,8 @@ export class Grenades {
     if (!g.range && p.length() < 2.5) g.hurt(300 * (1 - p.length() / 2.5), p)
   }
 }
+
+import smokeUrl from './media/smoke-4x1.webp'
+const smoke = new T.TextureLoader().load(smokeUrl)
+smoke.colorSpace = T.SRGBColorSpace
+smoke.repeat.set(0.25, 1)

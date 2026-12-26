@@ -13,6 +13,7 @@ const bundle = await build({
   ],
   build: {
     write: false,
+    assetsInlineLimit: 9000000,
     copyPublicDir: false,
     rolldownOptions: { input: 'src/main.ts', output: { format: 'iife', inlineDynamicImports: true } },
   },
@@ -34,9 +35,6 @@ const html = readFileSync('index.html', 'utf8')
       'url(data:font/woff2;base64,' + readFileSync('public/' + file).toString('base64') + ')',
   )
   .replace(/<button class="plain" id="lab">.*?<\/button>/, '')
-  .replace('Play in my room', 'Solo arena')
-  .replace('id="start"', 'id="start" hidden')
-  .replace('id="practice" class="plain"', 'id="practice" class="main"')
   .replace(
     '<script type="module" src="src/main.ts"></script>',
     () =>

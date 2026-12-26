@@ -1,0 +1,240 @@
+import * as T from 'three'
+import { Parts, stencil, steel, rubber, carbon, iron, brass } from './fabrication.ts'
+type Model = (typeof import('../../../packages/content/index.ts').GUNS)[number]['model']
+const khaki = 0x907c57,
+  nylon = 0x68644e,
+  black = 0x101316
+const gloves = new Map<boolean, T.Group>()
+function hand(support: boolean) {
+  const cached = gloves.get(support)
+  if (cached) return cached.clone()
+  const hand = new T.Group(),
+    soft = new Parts(),
+    hard = new Parts()
+  const s = support ? -1 : 1
+  // Swept padded fingers. Each joint is defined on the grip's curved surface.
+  function pad(path: number[][], radius: number, col: number) {
+    const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
+    const geo = new T.TubeGeometry(curve, 12, radius, 9)
+    soft.add(geo, col)
+    for (const t of [0, 1]) {
+      const q = curve.getPoint(t)
+      soft.add(new T.SphereGeometry(radius, 10, 6), col, q.x, q.y, q.z)
+    }
+  }
+  const palm = soft.add(new T.SphereGeometry(1, 18, 12), nylon, 0.03 * s, -0.043, 0.012)
+  palm.scale.set(0.027, 0.055, 0.05)
+  palm.rotation.x = 0.28
+  soft.link([s * 0.03, -0.055, 0.022], [s * 0.065, -0.112, 0.108], 0.041, nylon, 0.048)
+  soft.link(
+    [s * 0.065, -0.112, 0.108],
+    [s * (support ? 0.38 : 0.19), support ? -0.54 : -0.32, 0.44],
+    0.052,
+    carbon,
+    0.078,
+  )
+  for (let i = 0; i < 4; i++) {
+    const y = -0.018 - i * 0.019,
+      z = 0.006 + i * 0.004
+    pad(
+      [
+        [0.038 * s, y, z],
+        [0.029 * s, y - 0.001, -0.022 + z],
+        [0.009 * s, y - 0.002, -0.03 + z],
+        [-0.018 * s, y - 0.002, -0.028 + z],
+        [-0.026 * s, y, -0.015 + z],
+      ],
+      0.0107,
+      i === 0 ? 0x4c4939 : nylon,
+    )
+    hard.box(0.013, 0.014, 0.023, carbon, 0.047 * s, y, -0.004 + z, 0.005).rotation.z = 0.14 * s
+    hard.box(0.007, 0.007, 0.015, iron, 0.053 * s, y, -0.004 + z, 0.002)
+  }
+  pad(
+    [
+      [0.035 * s, -0.049, 0.037],
+      [0.014 * s, -0.016, 0.042],
+      [-0.013 * s, 0.001, 0.037],
+      [-0.022 * s, 0.006, 0.01],
+    ],
+    0.014,
+    nylon,
+  )
+  const padMesh = hard.box(0.017, 0.064, 0.051, carbon, 0.045 * s, -0.049, 0.033, 0.007)
+  padMesh.rotation.x = 0.26
+  for (let i = 0; i < 5; i++)
+    hard.box(0.005, 0.003, 0.037, iron, 0.055 * s, -0.035 - i * 0.008, 0.036, 0.001).rotation.y = 0.08
+  hard.link([s * 0.05, -0.091, 0.076], [s * 0.061, -0.107, 0.098], 0.049, rubber, 0.052)
+  hard.link([s * 0.055, -0.099, 0.088], [s * 0.058, -0.103, 0.094], 0.053, 0x747464)
+  for (let i = 0; i < 4; i++)
+    soft.link(
+      [s * (0.065 + i * 0.011), -0.111 - i * 0.009, 0.108 + i * 0.015],
+      [s * (0.073 + i * 0.011), -0.12 - i * 0.009, 0.123 + i * 0.015],
+      0.054 + i * 0.002,
+      0x404639,
+      0.059 + i * 0.002,
+    )
+  soft.finish(hand, true)
+  hard.finish(hand)
+  gloves.set(support, hand)
+  return hand
+}
+function optic(p: Parts, scope: boolean) {
+  const y = 0.083
+  if (scope) {
+    p.tube(0.023, 0.28, carbon, 0, y, -0.02, 32)
+    for (const end of [-0.16, 0.106]) {
+      p.tube(0.034, 0.072, rubber, 0, y, end, 36)
+      for (let i = 0; i < 8; i++) p.tube(0.035, 0.002, iron, 0, y, end - 0.026 + i * 0.006, 36)
+    }
+    for (const z of [-0.095, 0.043]) {
+      p.box(0.052, 0.042, 0.027, iron, 0, 0.059, z, 0.005)
+      p.tube(0.028, 0.026, iron, 0, y, z)
+    }
+    p.cyl(0.016, 0.027, rubber, 0, y + 0.031, 0, 24)
+    p.tube(0.029, 0.002, 0x122534, 0, y, 0.143, 32)
+    return
+  }
+  p.box(0.057, 0.014, 0.087, rubber, 0, 0.049, -0.033, 0.003)
+  for (const s of [-1, 1]) {
+    p.box(0.009, 0.046, 0.036, iron, 0.026 * s, 0.077, -0.052, 0.003)
+    p.box(0.01, 0.024, 0.037, iron, 0.021 * s, 0.103, -0.052, 0.003).rotation.z = s * 0.58
+    p.box(0.009, 0.047, 0.009, carbon, 0.027 * s, 0.078, -0.033, 0.002)
+    p.tube(0.004, 0.009, steel, 0.021 * s, 0.057, 0.009, 8)
+    p.tube(0.0023, 0.01, black, 0.021 * s, 0.057, 0.009, 6)
+  }
+  p.box(0.041, 0.009, 0.037, iron, 0, 0.111, -0.052, 0.003)
+  p.box(0.054, 0.01, 0.045, carbon, 0, 0.058, -0.011, 0.003)
+  p.cyl(0.009, 0.009, steel, 0, 0.065, -0.014)
+}
+export function makeGun(id: Model) {
+  const pistol = id === 'sidekick',
+    ak = id === 'rifle',
+    sniper = id === 'scope',
+    pump = id === 'haymaker',
+    smg = id === 'chatter'
+  const g = new T.Group(),
+    slide = new T.Group(),
+    magazine = new T.Group()
+  const p = new Parts(),
+    bolt = new Parts(),
+    mag = new Parts()
+  const length = pistol ? 0.19 : smg ? 0.345 : sniper ? 0.715 : pump ? 0.615 : ak ? 0.577 : 0.535
+  const finish = sniper ? 0x73775b : ak ? 0x7d4c30 : smg ? carbon : pump ? 0x77543a : khaki
+  const grip = hand(false),
+    support = hand(true)
+  grip.position.set(0, -0.026, 0.029)
+  support.position.set(0, pistol ? -0.045 : -0.022, pistol ? 0.002 : smg ? -0.177 : -0.246)
+  if (!pistol) {
+    support.rotation.x = -0.18
+    support.rotation.z = -0.12
+  }
+  const muzzle = new T.Vector3(0, 0.009, -length)
+  p.box(0.033, 0.119, 0.052, carbon, 0, -0.079, 0.024, 0.009).rotation.x = -0.28
+  p.box(0.036, 0.011, 0.058, rubber, 0, -0.135, 0.04, 0.003)
+  for (let i = 0; i < 10; i++)
+    p.box(0.034, 0.003, 0.039, iron, 0, -0.047 - i * 0.007, 0.016 + i * 0.002, 0.001)
+  p.box(0.015, 0.007, 0.057, carbon, 0, -0.055, -0.027, 0.003)
+  p.box(0.015, 0.041, 0.007, carbon, 0, -0.037, -0.054, 0.002)
+  p.cable(
+    [
+      [0, -0.011, -0.025],
+      [0, -0.034, -0.02],
+      [0, -0.043, -0.026],
+    ],
+    0.004,
+    black,
+  )
+  if (pistol) {
+    bolt.box(0.036, 0.038, 0.207, iron, 0, 0.013, -0.071, 0.005)
+    bolt.box(0.033, 0.03, 0.004, rubber, 0, 0.012, 0.033, 0.004)
+    for (let i = 0; i < 6; i++)
+      bolt.box(0.037, 0.025, 0.0025, carbon, 0, 0.013, 0.022 - i * 0.005).rotation.x = -0.18
+    p.box(0.033, 0.027, 0.185, carbon, 0, -0.015, -0.066, 0.005)
+    p.tube(0.009, 0.05, rubber, 0, 0.014, -0.165)
+    p.box(0.003, 0.008, 0.01, steel, 0, 0.034, -0.16)
+    for (const s of [-1, 1]) {
+      bolt.box(0.011, 0.011, 0.012, rubber, s * 0.011, 0.037, 0.02)
+      bolt.tube(0.002, 0.002, 0xedefde, s * 0.01, 0.038, 0.026)
+    }
+    mag.box(0.031, 0.121, 0.044, rubber, 0, -0.084, 0.024, 0.003).rotation.x = -0.28
+  } else {
+    const end = smg ? 0.255 : sniper ? 0.466 : pump ? 0.364 : 0.432
+    p.box(0.051, 0.057, 0.236, ak ? carbon : iron, 0, 0.001, -0.044, 0.007)
+    p.tube(0.024, 0.245, carbon, 0, 0.013, -0.044)
+    p.box(0.046, 0.036, 0.108, iron, 0, -0.031, -0.101, 0.004)
+    p.box(0.052, 0.012, 0.113, carbon, 0, -0.047, -0.104, 0.002)
+    p.tube(0.019, 0.21, iron, 0, 0.003, 0.152)
+    for (let i = 0; i < 7; i++) p.tube(0.02, 0.004, carbon, 0, 0.003, 0.086 + i * 0.008)
+    p.box(0.056, 0.056, 0.132, finish, 0, -0.002, 0.19, 0.01)
+    p.box(0.052, 0.068, 0.041, finish, 0, -0.036, 0.241, 0.007).rotation.x = 0.17
+    p.box(0.059, 0.119, 0.017, rubber, 0, -0.033, 0.264, 0.005)
+    p.link([0, -0.074, 0.236], [0, -0.024, 0.13], 0.013, finish)
+    for (let i = 0; i < 12; i++) p.box(0.058, 0.003, 0.004, iron, 0, 0.016 - i * 0.009, 0.272)
+    p.tube(0.014, length - 0.14, steel, 0, 0.009, -(length + 0.14) / 2)
+    p.tube(0.019, 0.056, carbon, 0, 0.009, -length + 0.028)
+    for (let j = 0; j < 4; j++) p.tube(0.0198, 0.005, iron, 0, 0.009, -length + 0.006 + j * 0.009)
+    if (!pump) {
+      p.box(0.05, 0.055, end - 0.14, finish, 0, 0.005, -(end + 0.14) / 2, 0.009)
+      p.box(0.04, 0.007, end + 0.054, rubber, 0, 0.033, -(end - 0.054) / 2, 0.002)
+      for (let i = 0; i < (end + 0.04) / 0.013; i++)
+        p.box(0.033, 0.008, 0.008, iron, 0, 0.04, 0.047 - i * 0.013, 0.001)
+      for (let s of [-1, 1]) {
+        for (let i = 0; i < (end - 0.175) / 0.025; i++) {
+          p.box(0.004, 0.009, 0.017, black, 0.024 * s, 0.013, -0.167 - i * 0.025, 0.002)
+          p.box(0.004, 0.006, 0.017, carbon, 0.024 * s, -0.003, -0.167 - i * 0.025, 0.001)
+        }
+        p.box(0.006, 0.025, 0.021, iron, s * 0.024, 0.045, -end + 0.014, 0.002).rotation.z = s * 0.33
+      }
+      p.box(0.004, 0.028, 0.006, rubber, 0, 0.048, -end + 0.014)
+      mag.box(0.036, 0.147, 0.077, ak ? iron : carbon, 0, -0.103, -0.104, 0.006).rotation.x = ak
+        ? 0.19
+        : 0.095
+      for (let i = 0; i < 5; i++)
+        mag.box(0.039, 0.006, 0.076, iron, 0, -0.082 - i * 0.017, -0.11, 0.001)
+      mag.box(0.041, 0.013, 0.078, rubber, 0, -0.171, -0.117, 0.003)
+      bolt.box(0.023, 0.019, 0.097, steel, 0.021, 0.009, -0.042, 0.004)
+      p.box(0.008, 0.025, 0.109, black, 0.023, 0.009, -0.042)
+      if (!ak) optic(p, sniper)
+      else {
+        p.box(0.048, 0.008, 0.048, rubber, 0, 0.043, -0.131)
+        for (const s of [-1, 1]) p.box(0.008, 0.009, 0.018, steel, 0.013 * s, 0.048, -0.124)
+      }
+    } else {
+      p.tube(0.016, 0.379, iron, 0, -0.024, -0.307)
+      bolt.tube(0.03, 0.157, finish, 0, -0.02, -0.251)
+      for (let i = 0; i < 12; i++) bolt.tube(0.031, 0.004, carbon, 0, -0.02, -0.19 - i * 0.011)
+      p.tube(0.013, 0.21, black, 0, 0.01, -0.147)
+      p.box(0.006, 0.016, 0.013, brass, 0, 0.031, -0.553)
+    }
+    for (const s of [-1, 1]) {
+      for (const z of [0.056, 0.02, -0.073, -0.137]) {
+        p.link([s * 0.022, -0.009, z], [s * 0.03, -0.009, z], 0.005, steel)
+        p.link([s * 0.029, -0.009, z], [s * 0.031, -0.009, z], 0.0023, black)
+      }
+      p.box(0.008, 0.014, 0.038, carbon, s * 0.028, -0.011, 0.008, 0.003).rotation.x = 0.38
+    }
+    p.box(0.072, 0.012, 0.023, carbon, 0, 0.024, 0.07, 0.003)
+    stencil(
+      g,
+      'HF   /   ' + (ak ? '47' : smg ? '05' : sniper ? '08' : pump ? '12' : '04'),
+      0.081,
+      -0.0265,
+      0.008,
+      -0.083,
+    ).rotation.y = -Math.PI / 2
+  }
+  p.finish(g)
+  bolt.finish(slide)
+  mag.finish(magazine)
+  g.add(slide, magazine, grip, support)
+  return {
+    g,
+    slide,
+    muzzle,
+    support,
+    grip,
+    magazine,
+    sight: pistol ? 0.044 : pump ? 0.048 : ak ? 0.056 : 0.083,
+  }
+}

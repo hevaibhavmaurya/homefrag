@@ -13,6 +13,16 @@ with sync_playwright() as pw:
         return p
     p=open_game()
     p.screenshot(path="/tmp/homefrag-menu.png")
+    p.click("#browse")
+    for count in (6,4):
+        names=set()
+        for i in range(count):
+            p.evaluate("homefrag.tick(.016)")
+            names.add(p.inner_text("#designation"))
+            p.evaluate("document.querySelector('#nextModel').click()")
+        assert len(names)==count, names
+        p.click("#switchTab")
+    p.click("#selectGun")
     p.click("#range")
     p.wait_for_function("homefrag.game.state==='play'")
     p.evaluate("for(let i=0;i<110;i++)homefrag.game.step(1/60)")
