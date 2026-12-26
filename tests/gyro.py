@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     }""")
     assert not p.is_visible('#range') and not p.is_visible('#practice')
     p.tap("#cameraRange")
-    p.wait_for_function("document.querySelector('#cameraError').textContent.includes('blocked')")
+    p.wait_for_function("document.querySelector('#cameraError').textContent.includes('downloaded file')")
     assert p.evaluate("homefrag.game.state==='menu' && !document.querySelector('video').srcObject")
     p.evaluate("""() => {DeviceOrientationEvent.requestPermission=async()=>'granted'}""")
     p.tap('#cameraRange')

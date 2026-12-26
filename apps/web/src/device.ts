@@ -20,6 +20,7 @@ export class Aim {
   f = new Vector3()
   source: 'orientation' | 'rate' | null = null
   status = 'Idle'
+  lastCheck = 'Motion not tested yet'
   private last = 0
   private turn = 0
   private epoch = 0
@@ -93,8 +94,9 @@ export class Aim {
         if (id === this.epoch) this.status = 'Blocked'
         return false
       }
-    } catch {
-      if (id === this.epoch) this.status = 'Blocked'
+    } catch (error) {
+      if (id === this.epoch)
+        this.status = 'Permission error · ' + (error instanceof Error ? error.name : 'Unknown')
       return false
     }
     if (id !== this.epoch) return false

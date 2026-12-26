@@ -195,15 +195,26 @@ async function begin(wantCamera: boolean, range = false) {
         for (let i = 0; i < 60 && !aim.moved; i++)
           await new Promise((resolve) => setTimeout(resolve, 100))
       }
+      aim.lastCheck = aim.moved
+        ? 'Motion verified · ' + aim.status
+        : aim.seen
+          ? 'Sensor connected · waiting for rotation'
+          : aim.status
       if (!aim.moved) {
-        message.textContent =
-          aim.status === 'Blocked'
-            ? 'Motion blocked. Allow motion in browser settings and tap the mode again.'
-            : aim.status === 'Needs HTTPS'
-              ? 'Motion requires a secure connection. Open the game over HTTPS.'
-              : aim.seen
-                ? 'No rotation detected. Tap again and gently turn the phone.'
-                : 'No motion readings. Open the HTTPS game directly in a phone browser and enable motion sensors.'
+        const attachment = location.protocol === 'content:' || location.protocol === 'file:'
+        message.textContent = aim.seen
+          ? 'Motion connected. Tap again and gently rotate the phone.'
+          : attachment
+            ? 'This downloaded file could not access motion. Open the HTTPS game link directly in Chrome.'
+            : aim.status === 'Blocked'
+              ? 'Motion permission blocked for this page. Check the site permission and retry.'
+              : aim.status === 'Needs HTTPS'
+                ? 'Open the game over HTTPS for motion access.'
+                : aim.status === 'Unavailable'
+                  ? 'Motion APIs unavailable. Open the link directly in your phone browser.'
+                  : aim.status.startsWith('Permission error')
+                    ? aim.status + ' · Open in a separate browser tab and retry.'
+                    : 'No usable motion readings. Try again while gently rotating your phone.'
         aim.stop()
         if (game.state !== 'menu') $('home').click()
         return
@@ -304,6 +315,14 @@ $('inspect').onclick = async () => {
   check.showModal()
   const c = await capabilities()
   $('compat').textContent = [
+    location.protocol === 'content:'
+      ? 'Shared attachment'
+      : location.protocol === 'file:'
+        ? 'Downloaded file'
+        : location.protocol === 'https:'
+          ? 'HTTPS page'
+          : 'Local page',
+    aim.lastCheck,
     c.secure ? 'Secure context' : 'HTTPS required for sensors',
     c.xr ? 'WebXR available · test depth in AR' : 'Stationary mode · rotate to aim',
     c.video ? 'Camera API available' : 'Camera unavailable',
