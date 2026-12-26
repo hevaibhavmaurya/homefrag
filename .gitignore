@@ -10,3 +10,6 @@ assets/private/
 xr.js
 xr-slam.js
 apps/web/public/vision/
+
+data/
+*.sqlite*

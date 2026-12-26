@@ -19,6 +19,10 @@ export function identify(
   if (matches.length !== 1) return 'miss'
   const body = matches[0],
     centre = { x: 0.5, y: 0.5 }
+  // A crossing arm or partially visible person may lack both shoulders.
+  // Decline ambiguous hits, while allowing spectators away from the reticle.
+  if (poses.some((other) => other !== body && other.some((p) => valid(p) && dist(centre, p) < 0.16)))
+    return 'miss'
   if (valid(body[0]) && dist(centre, body[0]) < 0.12) return 'head'
   const shoulders = mid(body[11], body[12])
   if (valid(body[23]) && valid(body[24])) {

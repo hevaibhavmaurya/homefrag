@@ -20,7 +20,7 @@ import {
   glowTexture,
 } from './models.ts'
 import { Fx } from './fx.ts'
-import { sfx } from './audio.ts'
+import { sfx, reportShot } from './audio.ts'
 import { buzz } from './device.ts'
 
 const V = () => new T.Vector3()
@@ -130,6 +130,18 @@ export class Game {
   comboT = 0
   wave = 0
   taken: string[] = []
+  fit(index: number, brake: boolean, paint: number) {
+    const gun = this.guns[index]
+    gun.device.visible = brake
+    gun.muzzle.z = -Math.abs(gun.muzzle.z) + (gun.g.userData.extended ? 0.047 : 0) - (brake ? 0.047 : 0)
+    gun.g.userData.extended = brake
+    const receiver = gun.g.getObjectByName('receiver') as T.Mesh<
+      T.BufferGeometry,
+      T.MeshStandardMaterial
+    >
+    receiver?.material.color.setHex([0xffffff, 0x92a18a, 0x96afc9, 0xd79863][paint] ?? 0xffffff)
+  }
+  cycleTime = 2
   reloading = 0
   cool = 0
   draw = 0
@@ -618,6 +630,7 @@ export class Game {
   }
   switchGun(i: number, quiet = false) {
     if (i === this.gunIx && !quiet) return
+    this.cycleTime = 2
     this.gunIx = i
     this.reloading = 0
     this.draw = 1
@@ -638,11 +651,13 @@ export class Game {
     this.cool -= dt
     const g = this.gun
     if (this.reloading > 0) {
+      if (this.reloading > this.reloadMax * 0.27 && this.reloading - dt <= this.reloadMax * 0.27)
+        sfx.reloadIn()
       if ((this.reloading -= dt) <= 0) {
         const count = Math.min(this.magOf(g) - g.ammo, this.range ? Infinity : g.reserve)
         g.ammo += count
         if (!this.range) g.reserve -= count
-        sfx.reloadIn()
+        sfx.rack()
       }
       this.fresh = false
       return
@@ -672,17 +687,10 @@ export class Game {
     }
     g.ammo--
     this.cool = 60 / g.rpm
-    this.recoil = Math.min(this.recoil + g.kick, 2.6)
+    this.recoil = Math.min(this.recoil + g.kick * (g.device.visible ? 0.8 : 1), 2.6)
     this.shots++
-    sfx[
-      g.model === 'scope'
-        ? 'haymaker'
-        : g.model === 'sidekick'
-          ? 'sidekick'
-          : g.model === 'haymaker'
-            ? 'haymaker'
-            : 'chatter'
-    ]()
+    reportShot(g.model)
+    this.cycleTime = 0
     buzz(g.kick > 2 ? 28 : 10)
     this.muzzleLight.intensity = 5
     this.scene.updateMatrixWorld()
@@ -879,7 +887,8 @@ export class Game {
   pose(dt: number) {
     const g = this.gun,
       aim = this.aiming && this.reloading <= 0 ? 1 : 0
-    this.zoom += (aim - this.zoom) * (1 - Math.exp((-dt * 3000) / g.ads))
+    this.zoom +=
+      (aim - this.zoom) * (1 - Math.exp((-dt * 3000) / (g.ads + (g.device.visible ? 35 : 0))))
     this.setFov(PLAYER.fov * (1 - (g.model === 'scope' ? 0.68 : 0.34) * this.zoom))
     this.recoil *= Math.exp(-dt * 13)
     this.draw = Math.max(0, (this.draw || 0) - dt * 4)
@@ -925,7 +934,20 @@ export class Game {
       rl,
     )
     g.support.rotation.x = -0.18 + rl * 0.75
-    g.slide.position.z = g.slideZ + Math.min(this.recoil, 1) * 0.03
+    this.cycleTime += dt
+    const pump = g.model === 'haymaker',
+      bolt = g.model === 'scope'
+    const cycle =
+      pump || bolt
+        ? Math.sin(Math.PI * T.MathUtils.clamp((this.cycleTime - 0.18) / (bolt ? 0.48 : 0.32), 0, 1))
+        : Math.sin(Math.PI * Math.min(1, this.cycleTime / 0.1))
+    if (pump) g.support.position.z += cycle * 0.075
+    if (bolt) g.slide.rotation.z = cycle * -0.45
+    const lock = g.model === 'sidekick' && g.ammo === 0 && fraction < 0.82
+    g.slide.position.z = g.slideZ + (lock ? 0.033 : cycle * (bolt ? 0.078 : pump ? 0.075 : 0.03))
+    if (this.reloading > 0 && fraction > 0.78)
+      g.slide.position.z += 0.028 * Math.sin(((fraction - 0.78) / 0.22) * Math.PI)
+    if (!pump) g.magazine.rotation.x = out * (g.model === 'rifle' ? -0.32 : 0.12)
     this.muzzleLight.position.set(sx, sy, -0.7)
   }
   lastAim = new T.Quaternion()

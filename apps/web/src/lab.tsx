@@ -5,12 +5,16 @@ import { useState } from 'react'
 import { create } from 'zustand'
 import { io } from 'socket.io-client'
 import './menu.css'
-import { target, type Duel } from '../../../packages/sim/duel.ts'
+import { target, opponent, side, type Format, type Duel } from '../../../packages/sim/duel.ts'
 import { GUNS } from '../../../packages/content/index.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
-import { initAudio, sfx } from './audio.ts'
+import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
+import { rotors, initAudio, sfx, reportShot } from './audio.ts'
 import { useEffect } from 'react'
-type State = Pick<Duel, 'players' | 'phase' | 'round' | 'start' | 'winner'> & { i: number; now: number }
+type State = Pick<Duel, 'format' | 'players' | 'phase' | 'round' | 'start' | 'winner'> & {
+  i: number
+  now: number
+}
 const useDuel = create(() => ({ state: null as State | null, damage: 0 }))
 const act = (event: Action) => socket.emit('action', event)
 let dmgTimer = 0,
@@ -37,12 +41,12 @@ socket.on('connect_error', () =>
   update({ busy: false, error: 'Pairing server unavailable. Local preview only.' }),
 )
 socket.on('denied', () => update({ busy: false, error: 'Room missing or full. Check the code.' }))
-function pair(code: string) {
+function pair(code: string, format: Format = 'duel') {
   update({ busy: true, error: '' })
-  if (socket.connected) socket.emit('pair', code)
+  if (socket.connected) socket.emit('pair', { code, format })
   else {
     socket.off('connect')
-    socket.once('connect', () => socket.emit('pair', code))
+    socket.once('connect', () => socket.emit('pair', { code, format }))
     socket.connect()
   }
 }
@@ -92,7 +96,7 @@ function Match({ state: m }: { state: State }) {
       <div
         className="field"
         onPointerDown={(e) => {
-          if (!live || !me.ammo || me.reload) return
+          if (innerHeight >= innerWidth || !live || !me.ammo || me.reload) return
           const box = e.currentTarget.getBoundingClientRect()
           act({
             type: 'fire',
@@ -127,6 +131,7 @@ function Match({ state: m }: { state: State }) {
   )
 }
 function launch(mode: 'cube' | 'drone' | 'room') {
+  if (innerHeight >= innerWidth) return
   initAudio()
   if (!useLab.getState().ar && mode !== 'room') {
     xrActive = true
@@ -138,7 +143,8 @@ function launch(mode: 'cube' | 'drone' | 'room') {
       (error) => {
         xrActive = false
         update({ error })
-        panel.showModal()
+        if (innerWidth > innerHeight) panel.showModal()
+        else socket.disconnect()
       },
     )
     return
@@ -152,10 +158,12 @@ function Controls() {
   const m = useDuel((s) => s.state)
   useEffect(() => {
     el('preview').hidden = !!m && m.phase !== 'lobby'
-    el('title').textContent = m && m.phase !== 'lobby' ? 'Duel' : 'Duo / AR'
+    el('title').textContent = m && m.phase !== 'lobby' ? 'Duel' : 'Squads / AR'
   }, [m?.phase])
 
   const [input, set] = useState('')
+  const [format, setFormat] = useState<Format>('duel')
+  const seats = m?.players.length ?? 2
   const { code, count, step, error, ar, busy } = useLab()
   if (m && m.phase !== 'lobby' && m.players[m.i].ready === 'range') return <Match state={m} />
   return (
@@ -165,11 +173,24 @@ function Controls() {
       </div>
       <p id="status">
         {error ||
-          (code ? code + '  ·  ' + count + '/2 connected' : 'Create a room or join with four letters.')}
+          (code
+            ? code + '  ·  ' + count + '/' + seats + ' connected'
+            : 'Create a room or join with four letters.')}
       </p>
       {!code && (
-        <div className="flex gap-2">
-          <button disabled={busy} onClick={() => pair('')}>
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Room format"
+            value={format}
+            onChange={(e) => setFormat(e.target.value as Format)}
+          >
+            <option value="duel">1 vs 1</option>
+            <option value="ffa3">FFA · 3</option>
+            <option value="ffa4">FFA · 4</option>
+            <option value="teams4">2 vs 2</option>
+            <option value="teams6">3 vs 3</option>
+          </select>
+          <button disabled={busy} onClick={() => pair('', format)}>
             Host
           </button>
           <input
@@ -184,7 +205,18 @@ function Controls() {
           </button>
         </div>
       )}
-      {count === 2 && (
+      {code && m && (
+        <div>
+          {m.players.map((p, i) => (
+            <div key={i}>
+              {m.format.startsWith('teams') ? (i % 2 ? 'Gold' : 'Blue') : 'P' + (i + 1)}{' '}
+              {i === m.i ? '· You ' : ''}
+              {i < count ? (p.ready ? '✓ ' + GUNS[p.weapon].name : '· Connected') : '· Open'}
+            </div>
+          ))}
+        </div>
+      )}
+      {count === seats && (
         <>
           <label>
             Loadout{' '}
@@ -202,16 +234,21 @@ function Controls() {
               ))}
             </select>
           </label>
-          <button
-            id="duel"
-            onClick={() => {
-              initAudio()
-              act({ type: 'ready', mode: 'range', weapon })
-            }}
-          >
-            {m?.players[m.i].ready === 'range' ? 'Waiting for rival…' : 'Target duel'}
-          </button>
-          <div>Tap the moving target to drain rival HP. First to two rounds wins.</div>
+          {seats === 2 && new URLSearchParams(location.search).get('test') === 'arena' && (
+            <>
+              {' '}
+              <button
+                id="duel"
+                onClick={() => {
+                  initAudio()
+                  act({ type: 'ready', mode: 'range', weapon })
+                }}
+              >
+                {m?.players[m.i].ready === 'range' ? 'Waiting for rival…' : 'Target duel'}
+              </button>
+              <div>Tap the moving target to drain rival HP. First to two rounds wins.</div>
+            </>
+          )}
         </>
       )}
       <button onClick={move}>{step === 4 ? 'Reset cube' : 'Move cube +10 cm'}</button>{' '}
@@ -219,7 +256,7 @@ function Controls() {
         <>
           <button onClick={() => launch('cube')}>AR cube</button>{' '}
           <button onClick={() => launch('drone')}>AR drone</button>{' '}
-          {count === 2 && <button onClick={() => launch('room')}>AR duel · test</button>}
+          {count === seats && <button onClick={() => launch('room')}>Enter AR match</button>}
         </>
       )}
       {!ar && navigator.maxTouchPoints > 0 && isSecureContext && (
@@ -247,7 +284,8 @@ createRoot(el('controls')).render(<Controls />)
 
 import * as T from 'three'
 import { Vision, cameraFor } from './vision.ts'
-import { depthAt } from '../../../packages/roommap/depth.ts'
+import { ShotGate } from '../../../packages/tracking/shot.ts'
+import { depthAt, rayDistance } from '../../../packages/roommap/depth.ts'
 import { makeDrone } from './models.ts'
 let xrActive = false
 
@@ -256,8 +294,12 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     hint = el('hint'),
     mark = el('mark')
   const session = await navigator.xr!.requestSession('immersive-ar', {
-    requiredFeatures: ['hit-test', 'dom-overlay'],
-    optionalFeatures: mode === 'room' ? ['camera-access', 'depth-sensing'] : ['depth-sensing'],
+    requiredFeatures: [
+      'hit-test',
+      'dom-overlay',
+      ...(mode === 'room' ? ['camera-access', 'depth-sensing'] : []),
+    ],
+    optionalFeatures: mode === 'room' ? ['anchors'] : ['anchors', 'depth-sensing'],
     depthSensing: {
       usagePreference: ['cpu-optimized'],
       dataFormatPreference: ['luminance-alpha', 'float32'],
@@ -265,9 +307,21 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     domOverlay: { root: overlay },
   })
   xrActive = true
+  el('exit').onclick = () => session.end()
   panel.close()
   const renderer = new T.WebGLRenderer({ alpha: true })
   const vision = mode === 'room' ? new Vision() : undefined
+  const gate = new ShotGate()
+  let anchor: XRAnchor | undefined,
+    place = false,
+    token = 0
+  const discard = () => {
+    gate.reset()
+    anchor?.delete()
+    anchor = undefined
+    token++
+    place = false
+  }
   const surfaces = new Surfaces(),
     inverse = new T.Matrix4(),
     worldPoint = new T.Vector3(),
@@ -276,16 +330,19 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     safeAfter = 0,
     lastFrame = 0
   let firing = false,
-    points = 0,
     report = '',
-    lastPose = 0,
-    health = 80,
-    respawn = 0
-  const drone = makeDrone('gnat'),
-    light = new T.HemisphereLight(0xfff8dd, 0xb1c7eb, 2.6)
+    lastPose = 0
+  const selected = mode === 'drone' ? window.homefrag.game.gunIx : weapon
+  let waves = new AnchoredWaves(selected)
+  const fleet = new Map([[waves.kind, makeDrone(waves.kind)]])
+  let drone = fleet.get(waves.kind)!
+  const light = new T.HemisphereLight(0xfff8dd, 0xb1c7eb, 2.6)
   el('shift').textContent = mode === 'cube' ? 'Move' : 'Fire'
-  el('reloadAR').hidden = mode !== 'room'
-  el('reloadAR').onclick = () => act({ type: 'reload' })
+  el('reloadAR').hidden = mode === 'cube'
+  el('reloadAR').onclick = () => {
+    if (mode === 'room') act({ type: 'reload' })
+    else if (waves.load()) sfx.reloadOut()
+  }
   el('reticle').hidden = false
   const origin = new T.Vector3(),
     look = new T.Vector3(),
@@ -296,6 +353,45 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     proj = new T.Matrix4()
   const dot = (v: T.Vector3): [number, number, number] => [v.dot(axis!), v.y, v.dot(perp)]
 
+  const spec = GUNS[selected]
+  const viewGun = window.homefrag.game.guns[selected].g.clone()
+  const hold = new T.Group()
+  viewGun.visible = true
+  hold.add(viewGun)
+  hold.scale.setScalar(0.78)
+  const trigger = el('shift')
+  const brake = window.homefrag.game.guns[selected].device.visible
+  let held = false,
+    nextShot = 0,
+    ads = 0,
+    loading = false
+  const release = () => {
+    held = false
+  }
+  const press = (e: PointerEvent) => {
+    if (!axis || mode === 'cube' || e.button !== 0) return
+    trigger.setPointerCapture(e.pointerId)
+    held = spec.auto
+    firing = true
+  }
+  trigger.addEventListener('pointerdown', press)
+  trigger.addEventListener('lostpointercapture', release)
+  session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState !== 'visible') {
+      release()
+      firing = false
+      gate.reset()
+      rotors(0, 0)
+    }
+  })
+  let kick = 0,
+    aiming = false,
+    previousFrame = 0
+  el('aimAR').hidden = mode === 'cube'
+  el('aimAR').onclick = () => {
+    aiming = !aiming
+    el('aimAR').textContent = aiming ? 'Lower' : 'Aim'
+  }
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera()
   const cube = new T.Mesh(new T.BoxGeometry(0.12, 0.12, 0.12), new T.MeshNormalMaterial())
@@ -304,15 +400,19 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     new T.MeshBasicMaterial({ color: 0xffcc22, side: T.DoubleSide }),
   )
   ring.rotation.x = -Math.PI / 2
-  scene.add(cube, ring, drone.g, light)
+  scene.add(cube, ring, drone.g, light, hold)
   drone.g.visible = false
   let a: T.Vector3 | undefined,
     axis: T.Vector3 | undefined,
     ready = false
   const reset = () => {
+    discard()
     if (axis && vision) act({ type: 'leave' })
     drone.g.visible = false
     firing = false
+    release()
+    waves = new AnchoredWaves(selected)
+    rotors(0, 0)
     surfaces.cells.clear()
     a = axis = undefined
     ready = false
@@ -322,14 +422,18 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   reset()
   overlay.hidden = false
   session.addEventListener('end', () => {
+    discard()
+    trigger.removeEventListener('pointerdown', press)
+    trigger.removeEventListener('lostpointercapture', release)
+    el('aimAR').hidden = true
+    el('aimAR').textContent = 'Aim'
     vision?.dispose()
     if (vision) act({ type: 'leave' })
-    drone.g.traverse((o) => {
-      if (o instanceof T.Mesh) o.geometry.dispose()
-    })
+    rotors(0, 0)
     overlay.hidden = true
     xrActive = false
-    panel.showModal()
+    if (innerWidth > innerHeight) panel.showModal()
+    else socket.disconnect()
     renderer.setAnimationLoop(null)
     for (const obj of [cube, ring]) {
       obj.geometry.dispose()
@@ -347,21 +451,24 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     const viewer = await session.requestReferenceSpace('viewer')
     const source = await session.requestHitTestSource!({ space: viewer })
     if (!source) throw Error('No surface detection')
-    el('exit').onclick = () => session.end()
-    el('shift').onclick = () => {
+
+    el('shift').onclick = (e) => {
       if (mode === 'cube') move()
-      else if (axis) firing = true
+      else if (axis && e.detail === 0) firing = true
     }
     mark.onclick = () => {
       if (axis) {
         reset()
         return
       }
-      if (!ready) return
+      if (!ready || (vision && !vision.ready)) return
       if (!a) {
+        place = true
         a = ring.position.clone()
         if (mode === 'drone') {
-          axis = new T.Vector3(1, 0, 0)
+          axis = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).setY(0)
+          if (axis.lengthSq() < 0.01) axis.set(1, 0, 0)
+          axis.normalize()
           mark.textContent = 'Reset'
           return
         }
@@ -380,7 +487,29 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       fps = 0
     renderer.setAnimationLoop((now, frame) => {
       if (!frame) return
-      const pose = frame.getViewerPose(space)
+      if (innerHeight >= innerWidth) {
+        void session.end()
+        return
+      }
+      if (place) {
+        place = false
+        const id = token
+        if (a && frame.createAnchor)
+          void frame
+            .createAnchor(new XRRigidTransform({ x: a.x, y: a.y, z: a.z }), space)
+            .then((value) => {
+              if (id === token) anchor = value
+              else value.delete()
+            })
+            .catch(() => {})
+      }
+      const anchored = anchor ? frame.getPose(anchor.anchorSpace, space) : null
+      if (anchored && a) a.setFromMatrixPosition(viewMatrix.fromArray(anchored.transform.matrix))
+      const current = frame.getViewerPose(space)
+      const pose =
+        (!anchor || anchored) && !current?.emulatedPosition && session.visibilityState === 'visible'
+          ? current
+          : null
       const hit = pose && !axis ? frame.getHitTestResults(source)[0]?.getPose(space) : null
       ready = ring.visible = !!hit
       if (hit) ring.position.setFromMatrixPosition(ring.matrix.fromArray(hit.transform.matrix))
@@ -391,7 +520,45 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         cube.position.y += 0.06
       }
       const view = pose?.views[0]
+      hold.visible = !!(view && a && axis && mode !== 'cube' && now >= safeAfter)
+      const dt = Math.min(0.1, (now - previousFrame) / 1000)
+      if (!hold.visible) release()
+      firing = (firing || held) && now >= nextShot
+      if (view && hold.visible) {
+        const step = (dt * 1000) / (spec.ads + (brake ? 35 : 0))
+        ads = T.MathUtils.clamp(ads + (aiming ? step : -step), 0, 1)
+        kick *= Math.exp(-dt * 13)
+        hold.position.copy(view.transform.position as unknown as T.Vector3)
+        const q = view.transform.orientation
+        hold.quaternion.set(q.x, q.y, q.z, q.w)
+        viewGun.position.set(
+          (1 - ads) * 0.13,
+          T.MathUtils.lerp(-0.14, -window.homefrag.game.guns[selected].sight, ads),
+          -0.42 + 0.025 * kick,
+        )
+        const match = useDuel.getState().state
+        const left =
+          mode === 'drone'
+            ? waves.reload
+            : match
+              ? Math.max(0, (match.players[match.i].reload - match.now) / 1000)
+              : 0
+        if (mode === 'room' && loading !== left > 0) {
+          loading = left > 0
+          if (loading) sfx.reloadOut()
+          else sfx.reloadIn()
+        }
+        const dip = Math.sin(Math.PI * Math.min(1, left / spec.reload))
+        viewGun.rotation.set(
+          kick * 0.075 - 0.47 * dip,
+          (1 - ads) * 0.16,
+          (1 - ads) * -0.06 + 0.56 * dip,
+        )
+      }
+      previousFrame = now
+      if (!hold.visible) rotors(0, 0)
       if (!pose) {
+        gate.reset()
         firing = false
         drone.g.visible = false
       }
@@ -428,73 +595,115 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                   .applyMatrix4(inverse)
                   .sub(origin)
                   .normalize()
-                  .multiplyScalar(d)
+                  .multiplyScalar(rayDistance(d, worldPoint.dot(look)))
                   .add(origin)
                 surfaces.observe(worldPoint, now)
               }
             }
         }
         if (now < safeAfter) {
+          gate.reset()
           firing = false
           drone.g.visible = false
           report = 'Slow down · tracking paused'
         } else if (mode === 'drone') {
-          if (now >= respawn && health <= 0) health = 80
+          const model = fleet.get(waves.kind) ?? makeDrone(waves.kind)
+          if (model !== drone) {
+            drone.g.visible = false
+            drone = model
+            fleet.set(waves.kind, model)
+            scene.add(drone.g)
+          }
+          const enemy = waves.enemy
           const pos = drone.g.position
             .copy(a)
-            .addScaledVector(axis, points ? 0.18 * Math.sin(now * 0.0016) : 0)
-          pos.y += 0.32 + (points ? 0.06 * Math.sin(now * 0.003) : 0)
-          if (points) drone.g.lookAt(origin)
-          for (const r of drone.rotors) r.rotation.y += 0.44
+            .addScaledVector(axis, waves.score ? 0.35 * Math.sin(waves.elapsed * 1.6) : 0)
+          pos.y += enemy.radius + 0.16 + (waves.score ? 0.08 * Math.sin(waves.elapsed * 3) : 0)
+          drone.g.lookAt(origin)
+          for (const r of drone.rotors) r.rotation.y += dt * 28
           ndc.copy(pos).applyMatrix4(proj)
           const distance = origin.distanceTo(pos),
-            surface = depthAt(depth, 0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y)
+            forward = tmp.copy(pos).sub(origin).dot(look)
+          const inView = forward > 0 && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1
+          const surface = inView ? depthAt(depth, 0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y) : 0
           drone.g.visible =
-            health > 0 && (surface ? distance < surface + 0.07 : !surfaces.blocked(origin, pos, now))
-          if (firing) {
-            sfx.sidekick()
-            if (
-              drone.g.visible &&
-              tmp.copy(pos).sub(origin).dot(look) > 0 &&
-              tmp.cross(look).length() < 0.21
-            ) {
-              health -= 40
+            waves.hp > 0 &&
+            waves.health > 0 &&
+            inView &&
+            (surface ? forward < surface + 0.07 : !surfaces.blocked(origin, pos, now))
+          const hit = drone.g.visible && tmp.copy(pos).sub(origin).cross(look).length() < enemy.radius
+          const before = waves.hp,
+            reloading = waves.reload,
+            attack = waves.attack
+          waves.tick(dt, drone.g.visible)
+          if (reloading && !waves.reload) sfx.reloadIn()
+          if (before > waves.hp) sfx.zap(0)
+          if (attack > enemy.charge && waves.attack <= enemy.charge) sfx.charge(0)
+          rotors(drone.g.visible ? 0.18 / Math.max(1, distance) : 0, ndc.x)
+          if (firing && waves.shoot(hit)) {
+            reportShot(spec.model)
+            kick = spec.kick * (brake ? 0.8 : 1)
+            nextShot = now + 60000 / spec.rpm
+            if (hit) {
               sfx.hit()
-              if (health <= 0) {
-                respawn = now + 1250
-                points += 100
+              if (!waves.health) {
+                drone.g.visible = false
                 sfx.boom(0)
               }
             }
+            if (!waves.ammo && waves.load()) sfx.reloadOut()
           }
-          report =
-            points +
-            ' pts · ' +
-            health +
-            ' HP · ' +
-            distance.toFixed(1) +
-            ' m · ' +
-            (depth ? 'Depth' : 'No depth')
+          report = waves.hp
+            ? 'Wave ' +
+              waves.wave +
+              ' · ' +
+              waves.hp +
+              ' HP · ' +
+              (waves.reload ? 'Reloading' : waves.ammo + ' rounds') +
+              ' · ' +
+              waves.enemy.name +
+              ' ' +
+              waves.health +
+              ' · ' +
+              waves.score +
+              ' pts' +
+              (drone.g.visible && waves.attack < enemy.charge ? ' · Incoming!' : '')
+            : 'Run over · ' + waves.score + ' pts · Tap Reset'
         }
         if (vision && now >= safeAfter) {
           const { state: m, damage } = useDuel.getState()
-          const me = m?.players[m.i],
-            other = m?.players[1 - m.i]
+          const me = m?.players[m.i]
+          const index = m
+            ? opponent(m.players, m.format, m.i, m.now, dot(tmp.copy(origin).sub(a)), dot(look))
+            : -1
+          const other = m?.players[index]
           if (now - lastPose >= 50) {
             act({ type: 'pose', p: dot(tmp.copy(origin).sub(a)), dir: dot(look) })
             lastPose = now
           }
           const enemy = other?.pose
-          const live =
-            m && me && m.phase === 'fight' && m.now >= m.start && enemy && m.now - enemy.at < 250
+          const active = m && me && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
+          if (active && !enemy && firing && me.ammo && !me.reload && m.now >= me.cool) {
+            reportShot(spec.model)
+            kick = spec.kick * (brake ? 0.8 : 1)
+            nextShot = now + 60000 / spec.rpm
+            act({ type: 'fire', zone: 'miss', depth: 0, x: 0.5, y: 0.5, age: 0 })
+          }
+          const live = active && enemy && m.now - enemy.at < 250
           report = !m
             ? 'Disconnected'
             : m.phase === 'over'
-              ? m.winner === m.i
+              ? side(m.format, m.winner) === side(m.format, m.i)
                 ? 'Victory'
                 : 'Defeat'
               : !live
-                ? 'Waiting for both AR players'
+                ? m.phase === 'lobby'
+                  ? 'Waiting for calibration'
+                  : !me?.hp
+                    ? 'Eliminated · waiting for next round'
+                    : m.phase === 'break'
+                      ? 'Round complete'
+                      : 'Scan for a clear opponent · ' + me.hp + ' HP'
                 : me.hp +
                   ' HP · ' +
                   me.ammo +
@@ -511,34 +720,47 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             const front = look.dot(ndc.copy(tmp).sub(origin)) > 0
             ndc.copy(tmp).applyMatrix4(proj)
             const visible = front && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1
+            const fire = firing && me.ammo > 0 && !me.reload && m.now >= me.cool
+            const surface = depthAt(depth, 0.5, 0.5),
+              generation = gate.generation,
+              round = m.round,
+              targetIndex = index
+            const submit = (zone: import('../../../packages/sim/duel.ts').Zone) => {
+              const state = useDuel.getState().state,
+                clock = performance.now()
+              if (
+                generation !== gate.generation ||
+                state?.round !== round ||
+                state.i !== m.i ||
+                targetIndex < 0 ||
+                state.phase !== 'fight' ||
+                session.visibilityState !== 'visible'
+              )
+                return
+              act({
+                type: 'fire',
+                targetIndex,
+                x: 0.5,
+                y: 0.5,
+                zone: gate.valid(generation, now, clock, surface, dist) ? zone : 'miss',
+                age: Math.min(10000, Math.max(0, clock - now)),
+                depth: surface,
+              })
+            }
+            let queued = false
             if (visible && cameraFor(view)) {
               try {
-                vision.sample(renderer, view, now, ndc, dist, firing)
+                queued = !!vision.sample(renderer, view, now, ndc, dist, fire ? submit : undefined)
               } catch {
                 vision.ready = false
                 vision.status = 'Vision unavailable'
               }
             }
-            const surface = depthAt(depth, 0.5, 0.5)
-            if (firing && me.ammo > 0 && !me.reload) {
-              const age = now - vision.at
-              const valid =
-                visible &&
-                vision.ready &&
-                cameraFor(view) &&
-                surface > 0 &&
-                Math.abs(surface - dist) < 0.6 &&
-                age >= 0 &&
-                age <= 400
-              sfx.chatter()
-              act({
-                type: 'fire',
-                x: 0.5,
-                y: 0.5,
-                zone: valid ? vision.zone : 'miss',
-                age: Math.min(10000, Math.max(0, age)),
-                depth: surface,
-              })
+            if (fire) {
+              reportShot(spec.model)
+              kick = spec.kick * (brake ? 0.8 : 1)
+              nextShot = now + 60000 / spec.rpm
+              if (!queued) submit('miss')
             }
             report +=
               ' · ' +
@@ -556,15 +778,18 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         hint.textContent =
           (!pose
             ? 'Tracking lost'
-            : axis
-              ? mode === 'cube'
-                ? step * 10 + ' cm · ' + count + ' linked'
-                : report
-              : !hit
-                ? 'Scan a flat surface'
-                : a
-                  ? 'B ≥ 40 cm away, same height'
-                  : 'Aim ring at A') +
+            : vision && !vision.ready
+              ? vision.status
+              : axis
+                ? mode === 'cube'
+                  ? step * 10 + ' cm · ' + count + ' linked'
+                  : report
+                : !hit
+                  ? 'Scan a flat surface'
+                  : a
+                    ? 'B ≥ 40 cm away, same height'
+                    : 'Aim ring at A') +
+          (axis ? (anchor ? ' · Anchor' : ' · Local') : '') +
           ' · ' +
           fps +
           ' FPS · camera ' +

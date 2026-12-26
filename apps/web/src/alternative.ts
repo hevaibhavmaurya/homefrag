@@ -62,9 +62,15 @@ export async function alternative(
   shift.textContent = mode === 'cube' ? 'Move' : 'Fire'
   let engine: Engine | undefined,
     closed = false
+  const orientation = matchMedia('(orientation: portrait)')
+  const rotate = () => {
+    if (orientation.matches) quit()
+  }
+  orientation.addEventListener('change', rotate)
   const quit = (reason = '') => {
     if (closed) return
     closed = true
+    orientation.removeEventListener('change', rotate)
     try {
       engine?.stop()
       engine?.clearCameraPipelineModules()

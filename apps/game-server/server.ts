@@ -1,3 +1,4 @@
+import { career, finish, player } from './career.ts'
 import { Duel } from '../../packages/sim/duel.ts'
 import { action } from '../../packages/protocol/index.ts'
 import { createServer } from 'node:http'
@@ -19,10 +20,13 @@ const types: Record<string, string> = {
   '.css': 'text/css',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
-  '.png': 'image/png', '.webp':'image/webp',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
 }
 const server = createServer(async (req, res) => {
   const path = new URL(req.url || '/', 'http://localhost').pathname
+  if (path === '/career') return career(req, res)
   const name = path === '/' ? 'index.html' : path.slice(1)
   const type = name === 'xr/LICENSE' ? 'text/plain' : types[extname(name)]
   if (!type || !/^([\w-]+\/){0,2}[\w.-]+$/.test(name)) {
@@ -70,6 +74,7 @@ function generate() {
   return code
 }
 io.on('connection', (socket) => {
+  socket.data.player = player(socket.request)?.id
   let code = '',
     last = 0,
     packets = 0,
@@ -91,12 +96,17 @@ io.on('connection', (socket) => {
     io.to(code).emit('state', { code, count: size(code), step: rooms.get(code) })
   }
   socket.on('pair', (input: unknown) => {
-    const parsed = codeSchema.safeParse(input)
+    const request = z
+      .object({ code: codeSchema, format: z.enum(['duel', 'ffa3', 'ffa4', 'teams4', 'teams6']) })
+      .safeParse(input)
+    const parsed = codeSchema.safeParse(request.success ? request.data.code : input)
     if (
       code ||
       !parsed.success ||
       rooms.size >= 5000 ||
-      (parsed.data && (!rooms.has(parsed.data) || size(parsed.data) >= 2))
+      (parsed.data &&
+        (!rooms.has(parsed.data) ||
+          size(parsed.data) >= (matches.get(parsed.data)?.players.length ?? 0)))
     ) {
       socket.emit('denied')
       return
@@ -104,7 +114,7 @@ io.on('connection', (socket) => {
     code = parsed.data || generate()
     if (!parsed.data) rooms.set(code, 0)
     socket.join(code)
-    if (!matches.has(code)) matches.set(code, new Duel())
+    if (!matches.has(code)) matches.set(code, new Duel(request.success ? request.data.format : 'duel'))
     send(code, Date.now())
     sync()
   })
@@ -116,14 +126,14 @@ io.on('connection', (socket) => {
   })
   socket.on('action', (input: unknown) => {
     const parsed = action.safeParse(input)
-    if (!code || !parsed.success || size(code) !== 2) return
+    if (!code || !parsed.success || size(code) !== matches.get(code)?.players.length) return
     const event = parsed.data,
       match = matches.get(code)!,
       now = Date.now()
     const i = Array.from(io.sockets.adapter.rooms.get(code)!).indexOf(socket.id)
-    if (i < 0 || i > 1) return
+    if (i < 0 || i >= match.players.length) return
     if (event.type === 'ready') match.ready(i, event.mode, event.weapon, now)
-    if (event.type === 'leave') matches.set(code, new Duel())
+    if (event.type === 'leave') matches.set(code, new Duel(matches.get(code)?.format))
     if (event.type === 'pose') {
       if (match.players[i].ready === 'room')
         match.players[i].pose = { p: event.p, dir: event.dir, at: now }
@@ -132,7 +142,17 @@ io.on('connection', (socket) => {
     if (event.type === 'reload') match.reload(i, now)
     if (event.type === 'fire') {
       const damage = match.fire(i, now, event)
-      if (damage) socket.emit('damage', damage)
+      if (damage) {
+        socket.emit('damage', damage)
+        if (match.phase === 'over')
+          finish(
+            match,
+            Array.from(
+              io.sockets.adapter.rooms.get(code)!,
+              (id) => io.sockets.sockets.get(id)?.data.player,
+            ),
+          )
+      }
     }
     send(code, now)
   })
@@ -143,7 +163,7 @@ io.on('connection', (socket) => {
       rooms.delete(code)
       matches.delete(code)
     } else {
-      matches.set(code, new Duel())
+      matches.set(code, new Duel(matches.get(code)?.format))
       sync()
       send(code, Date.now())
     }

@@ -27,6 +27,7 @@ export const action = z.discriminatedUnion('type', [
     age: z.number().min(0).max(10000),
     depth: coord,
     seen: z.number().optional(),
+    targetIndex: z.number().int().min(0).max(5).optional(),
     zone: z.enum(['miss', 'head', 'chest', 'limb']),
   }),
 ])

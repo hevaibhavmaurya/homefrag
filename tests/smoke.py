@@ -4,7 +4,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM","/usr/bin/chromium"),args=["--enable-unsafe-swiftshader","--use-angle=swiftshader"])
     errors=[]
     def open_game():
-        p=browser.new_page(viewport={"width":390,"height":844})
+        p=browser.new_page(viewport={"width":844,"height":390})
         p.set_default_timeout(75000)
         p.on("pageerror",lambda error: (print(error,flush=True), errors.append(str(error))))
         p.goto("http://localhost:3000/?test=arena")
@@ -14,6 +14,11 @@ with sync_playwright() as pw:
     p=open_game()
     p.screenshot(path="/tmp/homefrag-menu.png")
     p.click("#browse")
+    p.click("#brake")
+    p.click("#paint")
+    p.evaluate("homefrag.tick(.016)")
+    p.screenshot(path="/tmp/arm.png")
+    assert p.evaluate("homefrag.game.guns[3].device.visible")
     for count in (6,4):
         names=set()
         for i in range(count):
@@ -40,6 +45,10 @@ with sync_playwright() as pw:
     p.wait_for_function("homefrag.game.wave===1 && !homefrag.game.range")
     p.click("#pause")
     p.click("#quit")
+    p.click("#career")
+    p.click("#enrol")
+    p.wait_for_function("document.querySelector('#leaders').innerText.includes('Pilot')")
+    p.click("#closeProfile")
     p.click("#lab")
     p.get_by_text("Host",exact=True).click()
     p.wait_for_function("document.querySelector('#status').innerText.includes('1/2')")

@@ -67,16 +67,29 @@ test('pose filter rejects ambiguous and unpaired bodies', () => {
   const phone = { x: 0.5, y: 0.5 },
     person = Array.from({ length: 33 }, () => ({ ...phone, visibility: 1 }))
   assert.equal(identify([person], phone, 3, 4), 'head')
+  const spectator = person.map((p) => ({ ...p, x: 0.9 }))
+  assert.equal(identify([person, spectator], phone, 3, 4), 'head')
+  spectator[15].x = 0.5
+  assert.equal(identify([person, spectator], phone, 3, 4), 'miss')
   assert.equal(identify([person, person], phone, 3, 4), 'miss')
   assert.equal(identify([person], { x: 0.95, y: 0.5 }, 3, 4), 'miss')
 })
-test('project into depth UVs before sampling', () => {
-  const depth = {
-    normDepthBufferFromNormView: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.25, 0, 0, 1] },
-    getDepthInMeters: (x) => x * 4,
-  }
-  assert.equal(depthAt(depth, 0.25, 0.5), 2)
-  assert.equal(depthAt(depth, 0.95, 0.5), 0)
+import { rayDistance } from '../../../packages/roommap/depth.ts'
+import { ShotGate } from '../../../packages/tracking/shot.ts'
+test('sample view coordinates exactly once and reconstruct off-axis range', () => {
+  const depth = { getDepthInMeters: (u, v) => u * 4 + v }
+  assert.equal(depthAt(depth, 0.25, 0.5), 1.5)
+  assert.equal(rayDistance(1.5, 0.6), 2.5)
+  assert.equal(depthAt(depth, 1, 0.5), 0)
+  assert.equal(depthAt(depth, NaN, 0.5), 0)
+})
+test('shot detection is discarded on tracking loss, latency or foreground cover', () => {
+  const g = new ShotGate()
+  assert.ok(g.valid(0, 200, 280, 2, 2.1))
+  assert.ok(!g.valid(0, 200, 480, 2, 2.1))
+  assert.ok(!g.valid(0, 200, 280, 0.7, 2.1))
+  g.reset()
+  assert.ok(!g.valid(0, 200, 280, 2, 2.1))
 })
 test('reject malformed pose directions and invalid weapon IDs', () => {
   assert.equal(action.safeParse({ type: 'pose', p: [0, 0, 0], dir: [1, 1, 1] }).success, false)
@@ -104,4 +117,64 @@ test('frame monitoring measures sustained change without counting suspended time
   monitor.record(20)
   for (let i = 0; i < 45; i++) monitor.record(1 / 20)
   assert.ok(monitor.baseline > 59 && monitor.recent < 25 && monitor.seconds < 5)
+})
+test('teams protect friends, reject ambiguous targets, and award both surviving and eliminated teammates', () => {
+  const m = new Duel('teams4')
+  m.players.forEach((_, i) => m.ready(i, 'room', 0, 0))
+  const pose = (x) => ({ p: [x, 0, -3], dir: [0, 0, 1], at: 2000 })
+  m.players[0].pose = { p: [0, 0, 0], dir: [0, 0, -1], at: 2000 }
+  m.players[2].pose = pose(0)
+  assert.equal(m.fire(0, 2000, { ...hit, targetIndex: 2 }), 0)
+  m.players[0].cool = 0
+  m.players[1].pose = pose(0.1)
+  assert.equal(m.fire(0, 2000, { ...hit, targetIndex: 1 }), 0)
+  m.players[0].cool = 0
+  m.players[2].pose = pose(2)
+  m.players[1].hp = 10
+  assert.equal(m.fire(0, 2000, { ...hit, targetIndex: 1 }), 10)
+  assert.equal(m.phase, 'fight')
+  m.players[0].cool = 0
+  m.players[1].pose = pose(-2)
+  m.players[3].pose = pose(0)
+  m.players[3].hp = 10
+  m.players[2].hp = 0
+  assert.equal(m.fire(0, 2000, { ...hit, targetIndex: 3 }), 10)
+  assert.equal(m.phase, 'break')
+  assert.deepEqual(
+    m.players.map((p) => p.wins),
+    [1, 0, 1, 0],
+  )
+})
+test('free for all requires all participants and never transfers a delayed hit to a different player', () => {
+  const m = new Duel('ffa3')
+  m.ready(0, 'room', 0, 0)
+  m.ready(1, 'room', 0, 0)
+  assert.equal(m.phase, 'lobby')
+  m.ready(2, 'room', 0, 0)
+  m.players[0].pose = { p: [0, 0, 0], dir: [0, 0, -1], at: 2000 }
+  m.players[2].pose = { p: [0, 0, -3], dir: [0, 0, 1], at: 2000 }
+  assert.equal(m.fire(0, 2000, { ...hit, targetIndex: 1 }), 0)
+  assert.equal(m.players[2].hp, 500)
+})
+import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
+test('anchored waves respect cover, reload, fire rate, boss and defeat', () => {
+  const w = new AnchoredWaves(0)
+  w.tick(10, false)
+  assert.equal(w.hp, 100)
+  assert.ok(w.shoot(true))
+  assert.equal(w.score, 50)
+  assert.ok(!w.shoot(true))
+  assert.ok(w.load())
+  assert.ok(!w.shoot(true))
+  w.tick(2, true)
+  assert.equal(w.ammo, 17)
+  while (w.wave < 5) {
+    w.shoot(true)
+    if (!w.ammo) w.load()
+    w.tick(1.3, false)
+  }
+  assert.equal(w.kind, 'overseer')
+  for (let i = 0; i < 20; i++) w.tick(6, true)
+  assert.equal(w.hp, 0)
+  assert.ok(!w.shoot(true))
 })

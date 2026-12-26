@@ -9,10 +9,9 @@ export class Vision {
   worker = new Worker(new URL('./pose.worker.ts', import.meta.url), { type: 'module' })
   status = 'Loading vision'
   ready = false
-  busy = false
+  pending = new Map<number, (poses: Parameters<typeof identify>[0]) => void>()
   last = -1000
-  at = -1000
-  zone: Zone = 'miss'
+
   private target = new T.WebGLRenderTarget(256, 256)
   private scene = new T.Scene()
   private cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
@@ -26,6 +25,12 @@ export class Vision {
       this.ready = false
     }
     this.worker.onmessage = (e) => {
+      if (typeof e.data.at === 'number') {
+        const done = this.pending.get(e.data.at)
+        this.pending.delete(e.data.at)
+        done?.(e.data.poses)
+        return
+      }
       this.ready = !!e.data.ready
       this.status = this.ready ? 'Vision ready' : 'Install vision assets'
     }
@@ -36,15 +41,21 @@ export class Vision {
     now: number,
     phone: T.Vector3,
     dist: number,
-    urgent: boolean,
+    onShot?: (zone: Zone) => void,
   ) {
     const camera = cameraFor(view)
-    if (!this.ready || this.busy || !camera || now - this.last < (urgent ? 90 : 250)) return
+    if (
+      !this.ready ||
+      !camera ||
+      this.pending.size >= 2 ||
+      (!onShot && (this.pending.size > 0 || now - this.last < 250))
+    )
+      return false
     const texture = renderer.xr.getCameraTexture(
       camera as unknown as Parameters<typeof renderer.xr.getCameraTexture>[0],
     )
     if (!texture) return
-    this.busy = true
+
     this.last = now
     const w = Math.round((320 * camera.width) / Math.max(camera.width, camera.height)),
       h = Math.round((320 * camera.height) / Math.max(camera.width, camera.height))
@@ -61,23 +72,19 @@ export class Vision {
       renderer.setRenderTarget(previous)
       renderer.xr.enabled = true
     }
-    const projection = view.projectionMatrix
+    const width = (2 * dist) / view.projectionMatrix[0],
+      height = (2 * dist) / view.projectionMatrix[5]
     const expected = { x: 0.5 + 0.5 * phone.x, y: 0.5 - 0.5 * phone.y }
-    this.worker.onmessage = (e) => {
-      this.busy = false
-      this.at = e.data.at
-      this.zone = identify(
-        e.data.poses,
-        expected,
-        (2 * dist) / projection[0],
-        (2 * dist) / projection[5],
-      )
-      this.status =
-        e.data.poses.length + ' detected · ' + Math.round(performance.now() - this.at) + ' ms'
-    }
+    this.pending.set(now, (poses) => {
+      const zone = identify(poses, expected, width, height)
+      this.status = poses.length + ' detected · ' + Math.round(performance.now() - now) + ' ms'
+      onShot?.(zone)
+    })
     this.worker.postMessage({ pixels, w, h, at: now }, [pixels.buffer])
+    return true
   }
   dispose() {
+    this.pending.clear()
     this.worker.terminate()
     this.target.dispose()
     this.quad.material.dispose()

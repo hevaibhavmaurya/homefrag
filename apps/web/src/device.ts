@@ -171,6 +171,11 @@ export const buzz = (p: number | number[]) => {
 
 const KEY = 'homefrag.v1'
 type Preferences = {
+  xp?: number
+  chosen?: number
+  kits?: Record<number, { brake: boolean; paint: number }>
+  record?: { score: number; wave: number; hits: number; shots: number }[]
+
   best?: number
   bestWave?: number
   leftHand?: boolean

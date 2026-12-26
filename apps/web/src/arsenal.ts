@@ -82,17 +82,24 @@ function hand(support: boolean) {
 function optic(p: Parts, scope: boolean) {
   const y = 0.083
   if (scope) {
-    p.tube(0.023, 0.28, carbon, 0, y, -0.02, 32)
+    const bore = (radius: number, length: number, color: number, z: number) => {
+      const shell = p.add(new T.CylinderGeometry(radius, radius, length, 36, 1, true), color, 0, y, z)
+      shell.rotation.x = Math.PI / 2
+      for (const side of [-1, 1])
+        p.add(new T.RingGeometry(0.019, radius, 36), color, 0, y, z + (side * length) / 2).rotation.y =
+          side < 0 ? Math.PI : 0
+    }
+    bore(0.023, 0.28, carbon, -0.02)
     for (const end of [-0.16, 0.106]) {
-      p.tube(0.034, 0.072, rubber, 0, y, end, 36)
-      for (let i = 0; i < 8; i++) p.tube(0.035, 0.002, iron, 0, y, end - 0.026 + i * 0.006, 36)
+      bore(0.034, 0.072, rubber, end)
+      for (let i = 0; i < 8; i++) bore(0.035, 0.002, iron, end - 0.026 + i * 0.006)
     }
     for (const z of [-0.095, 0.043]) {
-      p.box(0.052, 0.042, 0.027, iron, 0, 0.059, z, 0.005)
-      p.tube(0.028, 0.026, iron, 0, y, z)
+      p.box(0.052, 0.021, 0.027, iron, 0, 0.048, z, 0.005)
+      bore(0.028, 0.026, iron, z)
     }
     p.cyl(0.016, 0.027, rubber, 0, y + 0.031, 0, 24)
-    p.tube(0.029, 0.002, 0x122534, 0, y, 0.143, 32)
+    bore(0.029, 0.002, 0x122534, 0.143)
     return
   }
   p.box(0.057, 0.014, 0.087, rubber, 0, 0.049, -0.033, 0.003)
@@ -224,7 +231,39 @@ export function makeGun(id: Model) {
       -0.083,
     ).rotation.y = -Math.PI / 2
   }
+  // Separate moving and removable parts so equipment changes also appear in the viewer.
+  const device = new T.Group(),
+    brake = new Parts()
+  device.name = 'compensator'
+  brake.tube(0.022, 0.055, carbon, 0, 0.009, -length - 0.019, 32)
+  for (let i = 0; i < 3; i++) brake.tube(0.023, 0.004, steel, 0, 0.009, -length - 0.006 - i * 0.014)
+  for (const sign of [-1, 1])
+    for (let j = 0; j < 3; j++)
+      brake.box(0.003, 0.01, 0.008, black, sign * 0.0215, 0.009, -length - 0.013 - j * 0.014, 0.001)
+  brake.tube(0.013, 0.001, black, 0, 0.009, -length - 0.047)
+  brake.finish(device)
+  device.visible = false
+  g.add(device)
+  if (sniper) {
+    bolt.link([0.022, 0.01, 0.024], [0.068, -0.015, 0.025], 0.005, iron)
+    bolt.add(new T.SphereGeometry(0.012, 14, 9), carbon, 0.068, -0.015, 0.025)
+  }
+  if (!pistol) {
+    for (const sign of [-1, 1]) {
+      p.box(0.007, 0.019, 0.035, carbon, sign * 0.026, 0.012, 0.032, 0.003)
+      p.tube(0.004, 0.012, steel, sign * 0.029, 0.018, 0.049, 10)
+      for (let j = 0; j < 5; j++)
+        p.box(0.003, 0.013, 0.002, steel, sign * 0.029, 0.01, 0.022 + j * 0.005)
+      p.link([0.022 * sign, -0.02, 0.07], [0.029 * sign, -0.024, 0.142], 0.003, steel)
+    }
+  }
   p.finish(g)
+  g.children.forEach((child) => {
+    if (child instanceof T.Mesh && child.material.vertexColors) {
+      child.name = 'receiver'
+      child.material = child.material.clone()
+    }
+  })
   bolt.finish(slide)
   mag.finish(magazine)
   g.add(slide, magazine, grip, support)
@@ -232,6 +271,7 @@ export function makeGun(id: Model) {
     g,
     slide,
     muzzle,
+    device,
     support,
     grip,
     magazine,

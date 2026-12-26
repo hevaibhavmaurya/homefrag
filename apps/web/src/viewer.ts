@@ -1,11 +1,19 @@
 import * as T from 'three'
 import { DRONES, GUNS } from '../../../packages/content/index.ts'
 import { makeDrone } from './models.ts'
+import { save } from './device.ts'
 import type { Game } from './game.ts'
 
 export function armoury(game: Game) {
   const el = (id: string) => document.getElementById(id)!
   const pivot = new T.Group()
+  const kits = save.read().kits || {}
+  const chosen = save.read().chosen
+  if (chosen != null && GUNS[chosen]) game.gunIx = chosen
+  game.guns.forEach((_, i) => {
+    const k = kits[i]
+    if (k) game.fit(i, k.brake, k.paint)
+  })
   const root = el('armoury'),
     pad = el('spin'),
     zoom = el('magnify') as HTMLInputElement
@@ -19,7 +27,30 @@ export function armoury(game: Game) {
   const objects = new Map<string, T.Group>()
   game.scene.add(pivot)
   pivot.visible = false
+  function kit() {
+    return (kits[index] ??= { brake: false, paint: 0 })
+  }
+  function change() {
+    const k = kit()
+    game.fit(index, k.brake, k.paint)
+    save.write({ kits })
+    objects.delete(GUNS[index].id)
+    update()
+  }
+  el('brake').onclick = () => {
+    kit().brake = !kit().brake
+    change()
+  }
+  el('paint').onclick = () => {
+    kit().paint = (kit().paint + 1) % Math.min(4, 2 + Math.floor((save.read().xp || 0) / 500))
+    change()
+  }
   function update() {
+    el('mods').hidden = air
+    if (!air) {
+      el('brake').textContent = kit().brake ? 'Brake · −20% kick / +35 ms' : 'Fit muzzle brake'
+      el('paint').textContent = ['Factory', 'Olive', 'Slate', 'Copper'][kit().paint] + ' ›'
+    }
     const spec = GUNS[index],
       kind = drones[index],
       d = DRONES[kind]
@@ -109,6 +140,7 @@ export function armoury(game: Game) {
   }
   el('backToMenu').onclick = close
   el('selectGun').onclick = () => {
+    save.write({ chosen: index })
     game.gunIx = index
     close()
   }

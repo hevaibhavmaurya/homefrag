@@ -7,7 +7,7 @@ import * as T from 'three'
 import { ORDNANCE, GUNS, PLAYER } from '../../../packages/content/index.ts'
 import { Game } from './game.ts'
 import { Aim, startCamera, stopCamera, keepAwake, buzz, save } from './device.ts'
-import { initAudio, setMuted, sfx } from './audio.ts'
+import { initAudio, setMuted, sfx, rotors } from './audio.ts'
 
 declare global {
   interface Window {
@@ -114,7 +114,21 @@ const game: Game = new Game($('view'), {
     game.release()
     const old = save.read(),
       best = Math.max(old.best || 0, game.score)
-    save.write({ best, bestWave: Math.max(old.bestWave || 0, game.wave) })
+    const earned = game.kills * 15 + Math.max(0, game.wave - 1) * 40
+    const record = [
+      ...(old.record || []),
+      { score: game.score, wave: game.wave, hits: game.hits, shots: game.shots },
+    ]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+    save.write({
+      best,
+      bestWave: Math.max(old.bestWave || 0, game.wave),
+      xp: (old.xp || 0) + earned,
+      record,
+    })
+    $('xpEarned').textContent =
+      '+' + earned + ' XP · Level ' + (1 + Math.floor(((old.xp || 0) + earned) / 500))
     $('o-score').textContent = game.score.toLocaleString()
     $('o-wave').textContent = String(game.wave)
     $('o-kills').textContent = String(game.kills)
@@ -165,7 +179,7 @@ function wipe() {
 // ---------- starting ----------
 let busy = false
 async function begin(wantCamera: boolean, range = false) {
-  if (busy) return
+  if (busy || portrait.matches) return
   busy = true
   body.classList.add('busy')
   initAudio()
@@ -210,6 +224,12 @@ async function begin(wantCamera: boolean, range = false) {
       stopCamera(video)
       usingCamera = false
     }
+    if (portrait.matches) {
+      aim.stop()
+      stopCamera(video)
+      usingCamera = false
+      return
+    }
     body.classList.toggle('live', usingCamera)
     message.hidden = true
     monitor.reset()
@@ -226,6 +246,59 @@ async function begin(wantCamera: boolean, range = false) {
     body.classList.remove('busy')
   }
 }
+const profile = $('profile') as HTMLDialogElement
+$('career').onclick = () => {
+  const { xp = 0, record = [] } = save.read()
+  $('level').textContent =
+    'Level ' +
+    (1 + Math.floor(xp / 500)) +
+    ' · ' +
+    xp +
+    ' XP · ' +
+    (500 - (xp % 500)) +
+    ' to next level\nSlate unlocks at 500 XP · Copper at 1,000 XP'
+  $('history').textContent =
+    'Best solo runs on this device\n' +
+    (record
+      .map(
+        (r, i) =>
+          i +
+          1 +
+          '.  ' +
+          r.score +
+          ' pts · Wave ' +
+          r.wave +
+          ' · ' +
+          Math.round((100 * r.hits) / Math.max(1, r.shots)) +
+          '% accuracy',
+      )
+      .join('\n') || 'Finish a solo run to record a score.')
+  profile.showModal()
+}
+$('closeProfile').onclick = () => profile.close()
+$('ranks').hidden = $('enrol').hidden = location.protocol === 'file:'
+async function standings(join: boolean) {
+  try {
+    const response = await fetch('/career', {
+      method: join ? 'POST' : 'GET',
+      headers: { 'X-Homefrag': 'career' },
+    })
+    if (!response.ok) throw Error()
+    type Profile = { id: number; wins: number; points: number; games: number }
+    const data: { me?: Profile; leaders: Profile[] } = await response.json()
+    const line = (p: Profile) =>
+      'Pilot ' + p.id + ' · ' + p.wins + ' wins / ' + p.games + ' · ' + p.points + ' pts'
+    $('enrol').hidden = !!data.me
+    $('leaders').textContent =
+      (data.me ? 'You · ' + line(data.me) : 'Join to record finished AR matches on this browser.') +
+      '\n' +
+      (data.leaders.map((p, i) => i + 1 + '. ' + line(p)).join('\n') || 'No ranked matches yet.')
+  } catch {
+    $('leaders').textContent = 'Standings require the Homefrag server.'
+  }
+}
+$('ranks').onclick = () => void standings(false)
+$('enrol').onclick = () => void standings(true)
 const check = $('check') as HTMLDialogElement
 $('inspect').onclick = async () => {
   check.showModal()
@@ -288,6 +361,7 @@ $('gyro').onclick = () => {
 }
 function pause() {
   if (game.state === 'play') {
+    rotors(0, 0)
     $('session').textContent = monitor.summary()
     game.grenades.release(true)
     game.state = 'pause'
@@ -308,6 +382,7 @@ video.addEventListener('playing', () => {
     }
 })
 $('resume').onclick = () => {
+  if (portrait.matches) return
   initAudio()
   video.srcObject && video.play().catch(() => {})
   game.state = 'play'
@@ -371,7 +446,7 @@ holdBtn($('aim'), () => {
 holdBtn($('reload'), () => game.reload())
 
 addEventListener('keydown', (e) => {
-  if (e.repeat || body.dataset.screen !== 'play') return
+  if (portrait.matches || e.repeat || body.dataset.screen !== 'play') return
   const k = e.key.toLowerCase()
   if (k === 'g') ord.hold()
   if (k === 'q') $('cycle').click()
@@ -422,7 +497,7 @@ addEventListener('blur', () => {
   game.release()
   ord.release(true)
 })
-$('reticle').onclick = () => {
+$('reticleSetting').onclick = () => {
   save.write({ hideReticle: !save.read().hideReticle })
   settings()
 }
@@ -443,7 +518,7 @@ $('quality').onclick = () => {
 function settings() {
   const { quality = 0, reduced = game.calm } = save.read()
   const { hideReticle, quietHaptics } = save.read()
-  $('reticle').textContent = hideReticle ? 'Show center mark' : 'Hide center mark'
+  $('reticleSetting').textContent = hideReticle ? 'Show center mark' : 'Hide center mark'
   body.classList.toggle('cleanSight', !!hideReticle)
   $('haptic').textContent = 'Haptics · ' + (quietHaptics ? 'Off' : 'On')
   game.calm = reduced
@@ -512,7 +587,28 @@ let prev = performance.now(),
   slow = 0,
   frames = 0
 const displayModel = armoury(game)
+const portrait = matchMedia('(orientation: portrait)')
+const rotate = $('rotatePhone') as HTMLDialogElement
+rotate.oncancel = (e) => e.preventDefault()
+function checkRotation() {
+  if (portrait.matches) {
+    pause()
+    rotors(0, 0)
+    if (!$('overlay').hidden) $('exit').click()
+    if (!rotate.open) rotate.showModal()
+  } else if (rotate.open) {
+    rotate.close()
+    game.resize()
+  }
+}
+portrait.addEventListener('change', checkRotation)
+checkRotation()
 function tick(dt: number) {
+  if (portrait.matches) return
+  if (game.state === 'play' && game.drones.length) {
+    const nearest = game.drones.reduce((a, b) => (a.dist < b.dist ? a : b))
+    rotors(Math.min(0.18, 0.28 / Math.max(nearest.dist, 1)), game.panOf(nearest.pos))
+  } else rotors(0, 0)
   if (displayModel(dt)) {
     game.render()
     return
@@ -539,6 +635,7 @@ function loop(now: number) {
   const raw = (now - prev) / 1000
   prev = now
   if (
+    portrait.matches ||
     ($('check') as HTMLDialogElement).open ||
     $('panel').open ||
     !$('overlay').hidden ||

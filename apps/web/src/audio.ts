@@ -1,4 +1,62 @@
-// Sounds are made on the fly, so there are no audio files to download.
+import pistol from './media/sounds/pistol.mp3'
+import rifle from './media/sounds/rifle.mp3'
+import pump from './media/sounds/pump.mp3'
+import long from './media/sounds/long.mp3'
+import release from './media/sounds/release.mp3'
+import insert from './media/sounds/insert.mp3'
+import rack from './media/sounds/rack.mp3'
+import rotor from './media/sounds/rotor.mp3'
+const files = { pistol, rifle, pump, long, release, insert, rack, rotor }
+type Clip = keyof typeof files
+const bank = new Map<Clip, AudioBuffer>()
+let motor: GainNode | undefined, direction: StereoPannerNode | undefined
+let currentLevel = 0
+export function rotors(level: number, pan: number) {
+  if (!ctx || !bank.has('rotor')) return
+  if (!motor) {
+    if (!level) return
+    motor = ctx.createGain()
+    motor.gain.value = 0
+    direction = ctx.createStereoPanner()
+    direction.connect(out)
+    motor.connect(direction)
+    const loop = ctx.createBufferSource()
+    loop.buffer = bank.get('rotor')!
+    loop.loop = true
+    loop.connect(motor)
+    loop.start()
+  }
+  if (Math.abs(currentLevel - level) > 0.003 || (!level && currentLevel)) {
+    currentLevel = level
+    motor.gain.setTargetAtTime(level, ctx.currentTime, 0.065)
+  }
+  if (direction && level)
+    direction.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), ctx.currentTime, 0.05)
+}
+function sample(key: Clip, speed = 1, volume = 0.78, delay = 0) {
+  const file = bank.get(key)
+  if (!ctx || !file) return false
+  const src = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  src.buffer = file
+  src.playbackRate.value = speed * (0.98 + Math.random() * 0.04)
+  gain.gain.value = volume
+  src.connect(gain)
+  gain.connect(out)
+  src.start(ctx.currentTime + delay)
+  return true
+}
+export function reportShot(model: string) {
+  if (model === 'scope') {
+    if (!sample('long')) sfx.haymaker()
+  } else if (model === 'haymaker') {
+    sfx.haymaker()
+    sample('rack', 0.82, 0.36, 0.33)
+  } else if (model === 'sidekick') sfx.sidekick()
+  else if (model === 'chatter') {
+    if (!sample('pistol', 1.2, 0.65)) sfx.chatter()
+  } else if (!sample('rifle', model === 'rifle' ? 0.86 : 1)) sfx.chatter()
+}
 let ctx: AudioContext,
   out: GainNode,
   noiseBuf: AudioBuffer,
@@ -9,6 +67,13 @@ export function initAudio() {
     const AC = window.AudioContext
     if (!AC) return
     ctx = new AC()
+    for (const key of Object.keys(files) as Clip[]) {
+      void fetch(files[key])
+        .then((r) => r.arrayBuffer())
+        .then((buf) => ctx.decodeAudioData(buf))
+        .then((clip) => bank.set(key, clip))
+        .catch(() => {})
+    }
     const comp = ctx.createDynamicsCompressor()
     out = ctx.createGain()
     out.gain.value = muted ? 0 : 0.55
@@ -81,15 +146,21 @@ function noise(
 }
 
 export const sfx = {
+  rack() {
+    sample('rack', 1, 0.5)
+  },
   sidekick() {
+    if (sample('pistol')) return
     noise(5200, 0.7, 0.13, 0.7, { to: 500 })
     tone('square', 420, 70, 0.1, 0.22)
   },
   chatter() {
+    if (sample('rifle')) return
     noise(6500, 0.7, 0.07, 0.42, { to: 900 })
     tone('square', 520, 130, 0.055, 0.14)
   },
   haymaker() {
+    if (sample('pump')) return
     noise(3200, 0.6, 0.34, 1.0, { to: 160 })
     tone('sine', 150, 38, 0.28, 0.7)
   },
@@ -97,10 +168,12 @@ export const sfx = {
     noise(3000, 4, 0.03, 0.25, { type: 'bandpass' })
   },
   reloadOut() {
+    if (sample('release')) return
     noise(1800, 3, 0.06, 0.4, { type: 'bandpass' })
     tone('triangle', 240, 150, 0.06, 0.2)
   },
   reloadIn() {
+    if (sample('insert')) return
     noise(2600, 3, 0.05, 0.5, { type: 'bandpass' })
     tone('triangle', 320, 520, 0.06, 0.25, { at: 0.04 })
   },
