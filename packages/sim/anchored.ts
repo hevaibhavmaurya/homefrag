@@ -1,4 +1,4 @@
-import { DRONES, GUNS, buildWave } from '../content/index.ts'
+import { reloadSeconds, DRONES, GUNS, buildWave } from '../content/index.ts'
 
 // Time advances only on tracked frames. One drone at a time keeps the
 // playable area near the surface selected by the player.
@@ -25,7 +25,7 @@ export class AnchoredWaves {
   }
   load() {
     if (!this.hp || this.reload || this.ammo === this.gun.mag) return false
-    this.reload = this.gun.reload
+    this.reload = reloadSeconds(this.gun)
     return true
   }
   tick(dt: number, visible: boolean) {
@@ -34,7 +34,12 @@ export class AnchoredWaves {
     this.cooldown = Math.max(0, this.cooldown - dt)
     if (this.reload) {
       this.reload = Math.max(0, this.reload - dt)
-      if (!this.reload) this.ammo = this.gun.mag
+      if (!this.reload) {
+        if (this.gun.model === 'haymaker') {
+          this.ammo++
+          if (this.ammo < this.gun.mag) this.load()
+        } else this.ammo = this.gun.mag
+      }
     }
     if (!this.health) {
       this.respawn -= dt
@@ -56,7 +61,9 @@ export class AnchoredWaves {
     }
   }
   shoot(hit: boolean) {
-    if (!this.hp || !this.ammo || this.reload || this.cooldown) return false
+    if (!this.hp || !this.ammo || (this.reload && this.gun.model !== 'haymaker') || this.cooldown)
+      return false
+    this.reload = 0
     this.cooldown = 60 / this.gun.rpm
     this.ammo--
     if (hit && this.health) {

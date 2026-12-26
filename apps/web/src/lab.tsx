@@ -1,3 +1,4 @@
+import { articulate } from './arsenal.ts'
 import { alternative } from './alternative.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import { createRoot } from 'react-dom/client'
@@ -6,7 +7,7 @@ import { create } from 'zustand'
 import { io } from 'socket.io-client'
 import './menu.css'
 import { target, opponent, side, type Format, type Duel } from '../../../packages/sim/duel.ts'
-import { GUNS } from '../../../packages/content/index.ts'
+import { reloadSeconds, GUNS } from '../../../packages/content/index.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
 import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
 import { rotors, initAudio, sfx, reportShot } from './audio.ts'
@@ -355,6 +356,14 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
 
   const spec = GUNS[selected]
   const viewGun = window.homefrag.game.guns[selected].g.clone()
+  const rig = {
+    model: spec.model,
+    ammo: Number(spec.mag),
+    slide: viewGun.getObjectByName('action')!,
+    magazine: viewGun.getObjectByName('magazine')!,
+    support: viewGun.getObjectByName('support')!,
+  }
+  let elapsed = 2
   const hold = new T.Group()
   viewGun.visible = true
   hold.add(viewGun)
@@ -400,7 +409,11 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     new T.MeshBasicMaterial({ color: 0xffcc22, side: T.DoubleSide }),
   )
   ring.rotation.x = -Math.PI / 2
-  scene.add(cube, ring, drone.g, light, hold)
+  const key = new T.DirectionalLight(0xfff2de, 2.4)
+  key.position.set(2, 5, 2)
+  const rim = new T.DirectionalLight(0xc0dfff, 1.65)
+  rim.position.set(-2, 1, -3)
+  scene.add(cube, ring, drone.g, light, hold, key, rim)
   drone.g.visible = false
   let a: T.Vector3 | undefined,
     axis: T.Vector3 | undefined,
@@ -548,11 +561,26 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           if (loading) sfx.reloadOut()
           else sfx.reloadIn()
         }
-        const dip = Math.sin(Math.PI * Math.min(1, left / spec.reload))
+        if (
+          mode === 'room' &&
+          match &&
+          loading &&
+          spec.model === 'haymaker' &&
+          match.players[match.i].ammo > rig.ammo
+        )
+          sfx.reloadIn()
+        elapsed += dt
+        rig.ammo = mode === 'drone' ? waves.ammo : (match?.players[match.i].ammo ?? spec.mag)
+        articulate(rig, elapsed, left ? 1 - Math.min(1, left / reloadSeconds(spec)) : 0)
+        const dip =
+          (spec.model === 'haymaker' ? 0.21 : 1) *
+          Math.sin(Math.PI * Math.min(1, left / reloadSeconds(spec)))
+        viewGun.position.y += 0.068 * dip
+        viewGun.position.z -= 0.08 * dip
         viewGun.rotation.set(
-          kick * 0.075 - 0.47 * dip,
-          (1 - ads) * 0.16,
-          (1 - ads) * -0.06 + 0.56 * dip,
+          kick * 0.075 + 0.15 * dip,
+          (1 - ads) * 0.16 + dip * 0.48,
+          (1 - ads) * -0.06 - 0.93 * dip,
         )
       }
       previousFrame = now
@@ -636,13 +664,14 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             reloading = waves.reload,
             attack = waves.attack
           waves.tick(dt, drone.g.visible)
-          if (reloading && !waves.reload) sfx.reloadIn()
+          if (reloading && (!waves.reload || waves.reload > reloading)) sfx.reloadIn()
           if (before > waves.hp) sfx.zap(0)
           if (attack > enemy.charge && waves.attack <= enemy.charge) sfx.charge(0)
           rotors(drone.g.visible ? 0.18 / Math.max(1, distance) : 0, ndc.x)
           if (firing && waves.shoot(hit)) {
             reportShot(spec.model)
             kick = spec.kick * (brake ? 0.8 : 1)
+            elapsed = 0
             nextShot = now + 60000 / spec.rpm
             if (hit) {
               sfx.hit()
@@ -683,9 +712,17 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           }
           const enemy = other?.pose
           const active = m && me && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
-          if (active && !enemy && firing && me.ammo && !me.reload && m.now >= me.cool) {
+          if (
+            active &&
+            !enemy &&
+            firing &&
+            me.ammo &&
+            (!me.reload || spec.model === 'haymaker') &&
+            m.now >= me.cool
+          ) {
             reportShot(spec.model)
             kick = spec.kick * (brake ? 0.8 : 1)
+            elapsed = 0
             nextShot = now + 60000 / spec.rpm
             act({ type: 'fire', zone: 'miss', depth: 0, x: 0.5, y: 0.5, age: 0 })
           }
@@ -720,7 +757,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             const front = look.dot(ndc.copy(tmp).sub(origin)) > 0
             ndc.copy(tmp).applyMatrix4(proj)
             const visible = front && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1
-            const fire = firing && me.ammo > 0 && !me.reload && m.now >= me.cool
+            const fire =
+              firing && me.ammo > 0 && (!me.reload || spec.model === 'haymaker') && m.now >= me.cool
             const surface = depthAt(depth, 0.5, 0.5),
               generation = gate.generation,
               round = m.round,
@@ -759,6 +797,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             if (fire) {
               reportShot(spec.model)
               kick = spec.kick * (brake ? 0.8 : 1)
+              elapsed = 0
               nextShot = now + 60000 / spec.rpm
               if (!queued) submit('miss')
             }

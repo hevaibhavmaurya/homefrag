@@ -178,3 +178,25 @@ test('anchored waves respect cover, reload, fire rate, boss and defeat', () => {
   assert.equal(w.hp, 0)
   assert.ok(!w.shoot(true))
 })
+test('shotgun reloads one shell at a time and can interrupt without gaining ammo', () => {
+  const w = new AnchoredWaves(4)
+  w.ammo = 2
+  assert.ok(w.load())
+  w.tick(0.44, false)
+  assert.equal(w.ammo, 3)
+  assert.ok(w.reload)
+  assert.ok(w.shoot(false))
+  assert.equal(w.ammo, 2)
+  assert.equal(w.reload, 0)
+  const d = new Duel()
+  d.ready(0, 'range', 4, 0)
+  d.ready(1, 'range', 4, 0)
+  const p = d.players[0]
+  p.ammo = 2
+  d.reload(0, 2100)
+  d.tick(2540)
+  assert.deepEqual([p.ammo, p.spare], [3, 11])
+  d.fire(0, 2600, { zone: 'miss', depth: 0, x: 0, y: 0, age: 0 })
+  d.tick(3500)
+  assert.deepEqual([p.ammo, p.spare, p.reload], [2, 11, 0])
+})

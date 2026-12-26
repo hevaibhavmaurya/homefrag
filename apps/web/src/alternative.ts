@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { makeDrone } from './models.ts'
-import { sfx } from './audio.ts'
+import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
+import { reloadSeconds } from '../../../packages/content/index.ts'
+import { articulate } from './arsenal.ts'
+import { sfx, reportShot, rotors } from './audio.ts'
 type Pipeline = { pipelineModule(): object }
 interface Engine {
   GlTextureRenderer: Pipeline
@@ -56,7 +59,18 @@ export async function alternative(
   overlay.style.zIndex = '5'
   overlay.hidden = false
   overlay.before(canvas)
-  get('reloadAR').hidden = true
+  const reload = get('reloadAR'),
+    aim = get('aimAR')
+  reload.hidden = aim.hidden = mode === 'cube'
+  aim.textContent = 'Aim'
+  let held = false,
+    firing = false,
+    ads = false
+  const release = () => {
+    held = firing = false
+    rotors(0, 0)
+  }
+  document.addEventListener('visibilitychange', release)
   hint.textContent = 'Starting camera…'
   mark.textContent = 'Mark A'
   shift.textContent = mode === 'cube' ? 'Move' : 'Fire'
@@ -70,6 +84,15 @@ export async function alternative(
   const quit = (reason = '') => {
     if (closed) return
     closed = true
+    release()
+    shift.onpointerdown =
+      shift.onlostpointercapture =
+      shift.onclick =
+      aim.onclick =
+      reload.onclick =
+        null
+    aim.hidden = reload.hidden = true
+    document.removeEventListener('visibilitychange', release)
     orientation.removeEventListener('change', rotate)
     try {
       engine?.stop()
@@ -86,18 +109,45 @@ export async function alternative(
     if (closed) return
     const xr = engine
     const cube = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshNormalMaterial())
-    const drone = makeDrone('gnat')
-    const obj = mode === 'cube' ? cube : drone.g
+    const selected = window.homefrag.game.gunIx,
+      gun = window.homefrag.game.guns[selected]
+    let waves = new AnchoredWaves(selected),
+      drone = makeDrone(waves.kind),
+      last = 0,
+      kick = 0,
+      elapsed = 2,
+      zoom = 0
+    const fleet = new Map([[waves.kind, drone]])
+    const weapon = gun.g.clone()
+    const rig = {
+      model: gun.model,
+      ammo: gun.ammo,
+      slide: weapon.getObjectByName('action')!,
+      magazine: weapon.getObjectByName('magazine')!,
+      support: weapon.getObjectByName('support')!,
+    }
+    weapon.visible = false
+    weapon.scale.setScalar(0.78)
+    let obj: THREE.Object3D = mode === 'cube' ? cube : drone.g
+    reload.onclick = () => {
+      if (waves.load()) sfx.reloadOut()
+    }
+    aim.onclick = () => {
+      ads = !ads
+      aim.textContent = ads ? 'Lower' : 'Aim'
+    }
     const dir = new THREE.Vector3(),
       ray = new THREE.Ray()
     let a: THREE.Vector3 | undefined,
       axis: THREE.Vector3 | undefined,
-      sceneReady = false,
-      points = 0
+      sceneReady = false
     obj.visible = false
     mark.onclick = () => {
       if (!sceneReady) return
       if (axis) {
+        release()
+        weapon.visible = false
+        waves = new AnchoredWaves(selected)
         axis = a = undefined
         obj.visible = false
         mark.textContent = 'Mark A'
@@ -114,6 +164,9 @@ export async function alternative(
         mark.textContent = 'Mark B'
         if (mode === 'cube') return
         axis = new THREE.Vector3(1, 0, 0)
+          .applyQuaternion(xr.Threejs.xrScene().camera.quaternion)
+          .setY(0)
+          .normalize()
       } else {
         pos.sub(a)
         if (Math.abs(pos.y) > 0.1 || pos.setY(0).length() < 0.4) {
@@ -125,19 +178,18 @@ export async function alternative(
       obj.visible = true
       mark.textContent = 'Reset'
     }
-    shift.onclick = () => {
-      if (mode === 'cube') {
-        move()
-        return
-      }
-      if (!obj.visible) return
-      sfx.sidekick()
-      const { camera } = xr.Threejs.xrScene()
-      ray.set(camera.position, camera.getWorldDirection(dir))
-      if (ray.distanceToPoint(obj.position) < 0.21) {
-        points += 100
-        sfx.hit()
-      }
+    shift.onpointerdown = (e) => {
+      if (mode !== 'drone' || !axis) return
+      shift.setPointerCapture(e.pointerId)
+      held = gun.auto
+      firing = true
+    }
+    shift.onlostpointercapture = () => {
+      held = false
+    }
+    shift.onclick = (e) => {
+      if (mode === 'cube') move()
+      else if (!e.detail && axis) firing = true
     }
     xr.XrController.configure({ scale: 'absolute', disableWorldTracking: false })
     xr.addCameraPipelineModules([
@@ -148,21 +200,104 @@ export async function alternative(
         name: 'homefrag-room',
         onStart: () => {
           const { scene } = xr.Threejs.xrScene()
-          scene.add(obj, new THREE.HemisphereLight(0xffffff, 0xc7e0ed, 2))
+          const key = new THREE.DirectionalLight(0xffeed7, 2.7)
+          key.position.set(1, 4, 3)
+          scene.add(obj, key, new THREE.HemisphereLight(0xffffff, 0xc7e0ed, 2))
+          if (mode === 'drone') xr.Threejs.xrScene().camera.add(weapon)
           sceneReady = true
           hint.textContent = 'Aim at a textured surface and mark A'
         },
         onUpdate: () => {
-          if (!axis || !a || !sceneReady) return
-          const { camera } = xr.Threejs.xrScene()
-          obj.position.copy(a).addScaledVector(axis, mode === 'cube' ? step() * 0.1 : 0)
-          obj.position.y += mode === 'cube' ? 0.06 : 0.32
-          for (const rotor of drone.rotors) rotor.rotation.y += 0.38
-          hint.textContent =
-            (mode === 'cube' ? step() * 10 + ' cm' : points + ' pts') +
-            ' · ' +
-            camera.position.distanceTo(obj.position).toFixed(2) +
-            ' m · No depth'
+          if (!axis || !a || !sceneReady || document.hidden || closed) return
+          const { camera, scene } = xr.Threejs.xrScene()
+          if (mode === 'cube') {
+            cube.position.copy(a).addScaledVector(axis, step() * 0.1)
+            cube.position.y += 0.06
+            hint.textContent =
+              step() * 10 +
+              ' cm · ' +
+              camera.position.distanceTo(cube.position).toFixed(2) +
+              ' m · No depth'
+            return
+          }
+          const now = performance.now(),
+            dt = Math.min(0.1, (now - last) / 1000)
+          last = now
+          const active = fleet.get(waves.kind) ?? makeDrone(waves.kind)
+          if (active !== drone) {
+            obj.visible = false
+            drone = active
+            obj = active.g
+            fleet.set(waves.kind, active)
+            scene.add(obj)
+          }
+          const enemy = waves.enemy
+          obj.position
+            .copy(a)
+            .addScaledVector(axis, waves.score ? 0.35 * Math.sin(waves.elapsed * 1.6) : 0)
+          obj.position.y += enemy.radius + 0.16 + (waves.score ? 0.08 * Math.sin(waves.elapsed * 3) : 0)
+          obj.lookAt(camera.position)
+          for (const r of drone.rotors) r.rotation.y += dt * 28
+          const screen = dir.copy(obj.position).project(camera)
+          const visible = Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1
+          obj.visible = waves.hp > 0 && waves.health > 0 && visible
+          rotors(obj.visible ? 0.1 : 0, screen.x)
+          const prev = waves.ammo,
+            hp = waves.hp,
+            charge = waves.attack
+          waves.tick(dt, obj.visible)
+          if (waves.ammo > prev) sfx.reloadIn()
+          if (hp > waves.hp) sfx.zap(0)
+          if (charge > enemy.charge && waves.attack <= enemy.charge) sfx.charge(0)
+          ray.set(camera.position, camera.getWorldDirection(dir))
+          const hit = obj.visible && ray.distanceToPoint(obj.position) < enemy.radius
+          if ((held || firing) && waves.shoot(hit)) {
+            reportShot(gun.model)
+            kick = gun.kick * (gun.device.visible ? 0.8 : 1)
+            elapsed = 0
+            if (hit) {
+              sfx.hit()
+              if (!waves.health) {
+                sfx.boom(0)
+                obj.visible = false
+              }
+            }
+            if (!waves.ammo && waves.load()) sfx.reloadOut()
+          }
+          firing = false
+          weapon.visible = waves.hp > 0
+          rig.ammo = waves.ammo
+          const fraction = waves.reload ? 1 - waves.reload / reloadSeconds(gun) : 0
+          const lift = Math.sin(fraction * Math.PI) * (gun.model === 'haymaker' ? 0.21 : 1)
+          zoom = THREE.MathUtils.clamp(
+            zoom + ((ads ? 1 : -1) * dt * 1000) / (gun.ads + (gun.device.visible ? 35 : 0)),
+            0,
+            1,
+          )
+          weapon.position.set(
+            (1 - zoom) * 0.105,
+            THREE.MathUtils.lerp(-0.11, -gun.sight * 0.78, zoom) + lift * 0.053,
+            -0.33 + 0.019 * kick - lift * 0.062,
+          )
+          weapon.rotation.set(
+            kick * 0.075 + 0.15 * lift,
+            0.16 * (1 - zoom) + 0.48 * lift,
+            -0.06 * (1 - zoom) - 0.93 * lift,
+          )
+          articulate(rig, elapsed, fraction)
+          elapsed += dt
+          kick *= Math.exp(-13 * dt)
+          hint.textContent = waves.hp
+            ? 'Wave ' +
+              waves.wave +
+              ' · ' +
+              waves.hp +
+              ' HP · ' +
+              (waves.reload ? 'Reloading' : waves.ammo + ' rounds') +
+              ' · ' +
+              waves.score +
+              ' pts · No depth'
+            : 'Run over · ' + waves.score + ' pts · Tap Reset'
         },
         onException: () => quit('Tracking unavailable. Try stationary solo.'),
       },

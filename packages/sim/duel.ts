@@ -1,4 +1,4 @@
-import { GUNS, MATCH } from '../content/index.ts'
+import { reloadSeconds, GUNS, MATCH } from '../content/index.ts'
 export type Vec = [number, number, number]
 export type Zone = 'head' | 'chest' | 'limb' | 'miss'
 export interface Pose {
@@ -101,10 +101,12 @@ export class Duel {
     for (const p of this.players) {
       const mag = GUNS[p.weapon].mag
       if (p.reload && p.reload <= now) {
-        const n = Math.min(p.spare, mag - p.ammo)
+        const gun = GUNS[p.weapon],
+          tube = gun.model === 'haymaker'
+        const n = Math.min(p.spare, mag - p.ammo, tube ? 1 : mag)
         p.ammo += n
         p.spare -= n
-        p.reload = 0
+        p.reload = tube && p.spare && p.ammo < mag ? now + reloadSeconds(gun) * 1000 : 0
       }
       if (!p.ammo && !p.spare) {
         if (!p.rescue) p.rescue = now + 10000
@@ -119,7 +121,7 @@ export class Duel {
     const p = this.players[i],
       g = GUNS[p.weapon]
     if (this.phase === 'fight' && p.spare && p.ammo < g.mag && !p.reload)
-      p.reload = now + g.reload * 1000
+      p.reload = now + reloadSeconds(g) * 1000
   }
   fire(
     i: number,
@@ -136,7 +138,14 @@ export class Duel {
   ) {
     const p = this.players[i],
       gun = GUNS[p.weapon]
-    if (!p.hp || this.phase !== 'fight' || now < this.start || p.cool > now || !p.ammo || p.reload)
+    if (
+      !p.hp ||
+      this.phase !== 'fight' ||
+      now < this.start ||
+      p.cool > now ||
+      !p.ammo ||
+      (p.reload && gun.model !== 'haymaker')
+    )
       return 0
     const index =
       p.ready === 'room' && p.pose
@@ -163,6 +172,7 @@ export class Duel {
       )
         zone = shot.zone
     }
+    p.reload = 0
     p.ammo--
     p.cool = now + 60000 / gun.rpm
     if (!p.ammo) this.reload(i, now)

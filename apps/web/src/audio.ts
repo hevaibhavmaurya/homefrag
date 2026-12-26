@@ -6,7 +6,8 @@ import release from './media/sounds/release.mp3'
 import insert from './media/sounds/insert.mp3'
 import rack from './media/sounds/rack.mp3'
 import rotor from './media/sounds/rotor.mp3'
-const files = { pistol, rifle, pump, long, release, insert, rack, rotor }
+import blast from './media/sounds/blast.mp3'
+const files = { blast, pistol, rifle, pump, long, release, insert, rack, rotor }
 type Clip = keyof typeof files
 const bank = new Map<Clip, AudioBuffer>()
 let motor: GainNode | undefined, direction: StereoPannerNode | undefined
@@ -33,7 +34,7 @@ export function rotors(level: number, pan: number) {
   if (direction && level)
     direction.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), ctx.currentTime, 0.05)
 }
-function sample(key: Clip, speed = 1, volume = 0.78, delay = 0) {
+function sample(key: Clip, speed = 1, volume = 0.78, delay = 0, pan = 0) {
   const file = bank.get(key)
   if (!ctx || !file) return false
   const src = ctx.createBufferSource(),
@@ -42,7 +43,11 @@ function sample(key: Clip, speed = 1, volume = 0.78, delay = 0) {
   src.playbackRate.value = speed * (0.98 + Math.random() * 0.04)
   gain.gain.value = volume
   src.connect(gain)
-  gain.connect(out)
+  if (pan) {
+    const stereo = ctx.createStereoPanner()
+    stereo.pan.value = Math.max(-1, Math.min(1, pan))
+    gain.connect(stereo).connect(out)
+  } else gain.connect(out)
   src.start(ctx.currentTime + delay)
   return true
 }
@@ -197,10 +202,16 @@ export const sfx = {
     tone('square', 1700, 300, 0.09, 0.14, { pan })
   },
   boom(pan: number) {
+    if (sample('blast', 1.08, 0.87, 0, pan)) return
     noise(1600, 0.5, 0.5, 0.8, { to: 70, pan })
     tone('sine', 120, 32, 0.4, 0.5, { pan })
   },
   bigBoom() {
+    if (sample('blast', 0.77, 0.92)) {
+      sample('blast', 1.16, 0.41, 0.18, -0.36)
+      tone('sine', 92, 27, 0.69, 0.24)
+      return
+    }
     for (let i = 0; i < 5; i++) {
       noise(1500, 0.5, 0.7, 0.8, { to: 60, at: i * 0.14 })
       tone('sine', 110, 28, 0.6, 0.6, { at: i * 0.14 })

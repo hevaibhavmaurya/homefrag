@@ -20,4 +20,6 @@ The following Freesound previews were published under [CC0](https://creativecomm
 | insert.mp3 and rack.mp3 | [Assault Rifle Reload](https://freesound.org/people/qubodup/sounds/815879/) | qubodup |
 | rotor.mp3 | [FXLM drone quadrocopter flying close T02](https://freesound.org/people/LudwigMueller/sounds/329524/) | LudwigMueller |
 
-Several cues, explosions and fallback sounds use Web Audio synthesis.
+Several cues and fallback sounds use Web Audio synthesis.
+
+Drone explosions use an edited excerpt from [Distant Explosion](https://freesound.org/people/VanEngelen/sounds/784660/) by VanEngelen, CC0. The recording captures a distant firework. Boss explosions layer two pitches with a synthetic low-frequency tail.

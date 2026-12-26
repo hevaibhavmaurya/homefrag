@@ -1,8 +1,10 @@
+import { articulate } from './arsenal.ts'
 import { Grenades } from './grenades.ts'
 // The rules: drones, shooting, damage, waves and upgrades. No page code in here.
 import * as T from 'three'
 import {
   PLAYER,
+  reloadSeconds,
   GUNS,
   DRONES,
   BOSS_EVERY,
@@ -36,8 +38,7 @@ const COLOURS = { gnat: 0xe8391c, lancer: 0x0f7f86, shellback: 0xf1e7d3, oversee
 
 type Kind = keyof typeof DRONES
 type Spec = (typeof DRONES)[Kind]
-type Weapon = (typeof GUNS)[number] &
-  ReturnType<typeof makeGun> & { ammo: number; slideZ: number; reserve: number }
+type Weapon = (typeof GUNS)[number] & ReturnType<typeof makeGun> & { ammo: number; reserve: number }
 type Pod = { g: T.Group; hp: number; max: number }
 type Drone = Omit<ReturnType<typeof makeDrone>, 'pods'> & {
   type: Kind
@@ -193,7 +194,7 @@ export class Game {
       const m = makeGun(c.model)
       m.g.visible = false
       this.hold.add(m.g)
-      return { ...c, ...m, reserve: c.mag * 2, ammo: c.mag, slideZ: m.slide.position.z }
+      return { ...c, ...m, reserve: c.mag * 2, ammo: c.mag }
     })
     this.gunIx = 3
     this.aiming = false
@@ -644,20 +645,28 @@ export class Game {
       return
     }
     if (this.reloading > 0 || this.state !== 'play' || this.gun.ammo >= this.magOf(this.gun)) return
-    this.reloadMax = this.reloading = this.gun.reload * this.mods.reload
+    this.reloadMax = this.reloading = reloadSeconds(this.gun) * this.mods.reload
     sfx.reloadOut()
   }
   gunStep(dt: number) {
     this.cool -= dt
     const g = this.gun
+    const tube = g.model === 'haymaker'
+    if (tube && this.fresh && g.ammo && this.cool <= 0) this.reloading = 0
     if (this.reloading > 0) {
       if (this.reloading > this.reloadMax * 0.27 && this.reloading - dt <= this.reloadMax * 0.27)
         sfx.reloadIn()
       if ((this.reloading -= dt) <= 0) {
-        const count = Math.min(this.magOf(g) - g.ammo, this.range ? Infinity : g.reserve)
+        this.reloading = 0
+        const count = Math.min(
+          this.magOf(g) - g.ammo,
+          this.range ? Infinity : g.reserve,
+          tube ? 1 : Infinity,
+        )
         g.ammo += count
         if (!this.range) g.reserve -= count
-        sfx.rack()
+        if (tube && g.ammo < this.magOf(g) && (this.range || g.reserve)) this.reloading = this.reloadMax
+        else if (tube || g.ammo === count) sfx.rack()
       }
       this.fresh = false
       return
@@ -902,8 +911,6 @@ export class Game {
       sy = this.tall ? -0.125 : -0.132,
       sight = g.sight * 0.83
     const fraction = this.reloading > 0 ? 1 - this.reloading / this.reloadMax : 0
-    const out =
-      T.MathUtils.smoothstep(fraction, 0.13, 0.44) * (1 - T.MathUtils.smoothstep(fraction, 0.55, 0.77))
     const impulse = this.camera.quaternion
     this.delta.copy(this.lastAim).invert().multiply(impulse)
     this.lastAim.copy(impulse)
@@ -911,43 +918,23 @@ export class Game {
     this.lag.x += (-T.MathUtils.clamp(this.delta.x * 6, -0.14, 0.14) - this.lag.x) * follow
     this.lag.y += (-T.MathUtils.clamp(this.delta.y * 6, -0.16, 0.16) - this.lag.y) * follow
     const weight = this.calm ? 0 : 1 - z * 0.8
+    const lift = rl * (g.model === 'haymaker' ? 0.21 : 1)
     this.hold.position.set(
       sx * (1 - z) + this.lag.y * 0.05 * weight,
-      sy + z * (-sight - sy) + bob - rl * 0.045 - this.draw * 0.16,
-      -0.365 + this.recoil * 0.024 + z * 0.018,
+      sy + z * (-sight - sy) + bob + lift * 0.068 - this.draw * 0.16,
+      -0.365 - lift * 0.08 + this.recoil * 0.024 + z * 0.018,
     )
     this.hold.rotation.set(
       this.recoil * 0.084 * (1 - z * 0.6) +
-        rl * 0.34 -
+        lift * 0.15 -
         this.draw * 0.6 +
         this.lag.x * weight +
         0.045 * (1 - z),
-      0.152 * (1 - z) + rl * 0.23 + this.lag.y * weight,
-      -0.06 * (1 - z) + rl * 0.69 + this.lag.y * 0.28 * weight,
+      0.152 * (1 - z) + lift * 0.48 + this.lag.y * weight,
+      -0.06 * (1 - z) - lift * 0.93 + this.lag.y * 0.28 * weight,
     )
-    g.magazine.position.set(-out * 0.052, -out * 0.205, out * 0.052)
-    g.magazine.rotation.z = out * 0.15
-    g.support.position.y = (g.model === 'sidekick' ? -0.045 : -0.022) - out * 0.18
-    g.support.position.z = T.MathUtils.lerp(
-      g.model === 'sidekick' ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246,
-      -0.086,
-      rl,
-    )
-    g.support.rotation.x = -0.18 + rl * 0.75
     this.cycleTime += dt
-    const pump = g.model === 'haymaker',
-      bolt = g.model === 'scope'
-    const cycle =
-      pump || bolt
-        ? Math.sin(Math.PI * T.MathUtils.clamp((this.cycleTime - 0.18) / (bolt ? 0.48 : 0.32), 0, 1))
-        : Math.sin(Math.PI * Math.min(1, this.cycleTime / 0.1))
-    if (pump) g.support.position.z += cycle * 0.075
-    if (bolt) g.slide.rotation.z = cycle * -0.45
-    const lock = g.model === 'sidekick' && g.ammo === 0 && fraction < 0.82
-    g.slide.position.z = g.slideZ + (lock ? 0.033 : cycle * (bolt ? 0.078 : pump ? 0.075 : 0.03))
-    if (this.reloading > 0 && fraction > 0.78)
-      g.slide.position.z += 0.028 * Math.sin(((fraction - 0.78) / 0.22) * Math.PI)
-    if (!pump) g.magazine.rotation.x = out * (g.model === 'rifle' ? -0.32 : 0.12)
+    articulate(g, this.cycleTime, fraction)
     this.muzzleLight.position.set(sx, sy, -0.7)
   }
   lastAim = new T.Quaternion()

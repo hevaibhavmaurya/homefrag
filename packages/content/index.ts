@@ -256,3 +256,7 @@ export const UPGRADES = [
     },
   },
 ]
+
+// Tube-fed shotguns load one shell per cycle. Other weapons swap magazines.
+export const reloadSeconds = (gun: (typeof GUNS)[number]) =>
+  gun.model === 'haymaker' ? gun.reload / gun.mag : gun.reload

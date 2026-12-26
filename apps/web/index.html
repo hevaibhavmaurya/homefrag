@@ -155,7 +155,7 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 </style>
 <dialog id="panel"><h2 id="title">Squads / AR</h2><div id="preview"><div id="box"></div></div>
 <div id="controls"></div></dialog>
-<div id="overlay" hidden><i id="reticle"></i><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button> · <button id="mark" class="plain">Mark</button> · <button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
+<div id="overlay" hidden><i id="reticle"></i><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button><button id="mark" class="plain">Mark</button><button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
 <style>
 #guns{display:grid;grid-template-columns:repeat(3,auto);gap:4px}
 #guns button{padding:0 7px;font-size:12px;min-height:40px;text-align:center;border-radius:7px}
@@ -183,7 +183,18 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 #hint{position:absolute;top:5vh;left:4vw;right:4vw;background:#181818aa;padding:10px;text-align:center}
 #reticle{position:absolute;top:50%;left:50%;width:10px;height:10px;border-radius:50%;border:2px solid white;box-shadow:0 0 5px black;translate:-50% -50%}
 #overlay button{background:#17171bee;padding:0 12px;border-radius:9px}
-#overlay #shift{background:#ffce37;color:#191713}
+#overlay[hidden],#overlay [hidden]{display:none!important}
+#overlay{--reach:clamp(66px,21vh,104px);--level:calc(8vh + var(--b,0px) + var(--lift,0vh));padding-bottom:calc(4vh + var(--b,0px));touch-action:none}
+#overlay :is(#shift,#aimAR,#reloadAR){position:absolute;bottom:var(--level);width:var(--reach);height:var(--reach);border-radius:50%;background:#10151585;border:3px solid #fff9;font-weight:700;text-transform:uppercase;color:white}
+#overlay #shift{right:calc(6vw + var(--r,0px));border-color:#ffbd51}
+#overlay #shift:active{background:#e89f28}
+#overlay #aimAR{left:calc(6vw + var(--l,0px))}
+#overlay #reloadAR{right:calc(6vw + var(--r,0px) + var(--reach) + 6px);width:54px;height:54px;font-size:10px;padding:0;border-width:1px}
+.mirror #overlay #shift{right:auto;left:calc(6vw + var(--l,0px))}
+.mirror #overlay #reloadAR{right:auto;left:calc(6vw + var(--l,0px) + var(--reach) + 6px)}
+.mirror #overlay #aimAR{left:auto;right:calc(6vw + var(--r,0px))}
+#overlay #exit{position:absolute;top:4vh;right:3vw}
+#overlay #hint{left:3vw;right:calc(3vw + 70px);top:4vh;font-size:clamp(11px,3.6vh,16px)}
 </style>
 <style>
 :root{--ivory:#f3f2e9;--yellow:#ffb941;--ink:#111819;--red:#c24122}
