@@ -241,7 +241,8 @@ export class Game {
     m(0xfff0d8, 4, 2, 4, 6, 2, 4)
     m(0xcfe4ff, 3, 2, 4, -6, 2, 3)
     m(0x5a4636, 1, 8, 8, 0, -7, 0)
-    const t = g.fromScene(s, 0.03).texture
+    // Broad studio lights need little angular detail, especially on mobile GPUs.
+    const t = g.fromScene(s, 0.03, 0.1, 100, { size: 64 }).texture
     g.dispose()
     return t
   }
