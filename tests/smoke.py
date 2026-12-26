@@ -5,9 +5,9 @@ with sync_playwright() as pw:
     errors=[]
     def open_game():
         p=browser.new_page(viewport={"width":390,"height":844})
-        p.set_default_timeout(30000)
+        p.set_default_timeout(75000)
         p.on("pageerror",lambda error: (print(error,flush=True), errors.append(str(error))))
-        p.goto("http://localhost:3000")
+        p.goto("http://localhost:3000/?test=arena")
         p.wait_for_function("!!window.homefrag")
         p.evaluate("homefrag.manual=true")
         return p
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     p.keyboard.press("Escape")
     p.wait_for_function("!!navigator.serviceWorker.controller")
     p.context.set_offline(True)
-    p.reload()
+    p.goto("http://localhost:3000/")
     p.wait_for_function("!!window.homefrag")
     p.evaluate("homefrag.manual=true")
     assert not errors,errors

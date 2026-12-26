@@ -17,8 +17,10 @@ with sync_playwright() as pw:
     p.evaluate("""window.sensor=(alpha,beta)=>dispatchEvent(new DeviceOrientationEvent(
       'deviceorientation',{alpha,beta,gamma:0}))
     """)
+    p.evaluate("() => {DeviceOrientationEvent.requestPermission=async()=>'granted'}")
     p.click('#cameraRange')
-    p.evaluate('sensor(0,90)')
+    p.wait_for_function("homefrag.aim.status==='Checking' || homefrag.aim.status==='No signal'")
+    p.evaluate('sensor(5,90);sensor(0,90)')
     p.wait_for_function("homefrag.game.state==='play' && document.querySelector('video').videoWidth>0")
     p.evaluate('for(let i=0;i<120;i++)homefrag.game.step(1/60); homefrag.tick(.016)')
     assert p.evaluate("""homefrag.game.range && !homefrag.game.room?.visible &&
@@ -33,13 +35,15 @@ with sync_playwright() as pw:
            return camera.getWorldDirection(homefrag.aim.f).toArray()
         }""",[a,b])
         print(a,b,rotation,flush=True)
-        assert abs(rotation[0 if a else 1])>.35
+        assert (-rotation[0] if a else rotation[1])>.35
     p.click('#pause')
     p.click('#quit')
     assert p.evaluate('document.querySelector("video").srcObject===null')
     p.evaluate("navigator.mediaDevices.getUserMedia=async()=>{throw new Error('Denied')};true")
     p.click('#start')
-    p.wait_for_selector('#cameraError')
+    p.wait_for_function("homefrag.aim.status==='Checking' || homefrag.aim.status==='No signal'")
+    p.evaluate('sensor(5,90);sensor(0,90)')
+    p.wait_for_function("document.querySelector('#cameraError').textContent.includes('Camera unavailable')")
     assert p.evaluate("homefrag.game.state==='menu'")
     assert not errors,errors
     print('Simulated camera, orientation, shutdown and denial passed')

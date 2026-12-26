@@ -1,4 +1,4 @@
-"""Exercise the actual standalone bundle, including gyro permissions and range shots."""
+"""Standalone motion-only tests with a simulated device and video feed."""
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright
@@ -7,10 +7,10 @@ with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.getenv("CHROMIUM","/usr/bin/chromium"),
         args=["--enable-unsafe-swiftshader","--use-angle=swiftshader",
               "--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
-    p=b.new_page(viewport={"width":390,"height":844},has_touch=True)
+    p=b.new_page(viewport={"width":844,"height":390},has_touch=True)
     errors=[]
     p.on("pageerror",lambda e:errors.append(str(e)))
-    p.set_default_timeout(60000)
+    p.set_default_timeout(70000)
     p.context.set_offline(True)
     p.goto(Path("apps/web/dist/Homefrag-Solo.html").resolve().as_uri())
     p.wait_for_function("!!window.homefrag")
@@ -19,27 +19,38 @@ with sync_playwright() as pw:
       window.sensor=(alpha,beta)=>dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha,beta,gamma:0}))
       DeviceOrientationEvent.requestPermission=async()=>'denied'
     }""")
-    p.tap("#range")
-    p.wait_for_function("homefrag.game.state==='play'")
-    assert 'Blocked' in p.inner_text('#gyro')
+    assert not p.is_visible('#range') and not p.is_visible('#practice')
+    p.tap("#cameraRange")
+    p.wait_for_function("document.querySelector('#cameraError').textContent.includes('blocked')")
+    assert p.evaluate("homefrag.game.state==='menu' && !document.querySelector('video').srcObject")
     p.evaluate("""() => {DeviceOrientationEvent.requestPermission=async()=>'granted'}""")
-    p.tap('#gyro')
+    p.tap('#cameraRange')
     p.wait_for_function("homefrag.aim.status==='No signal'")
-    p.evaluate("""sensor(110,65);for(let i=0;i<120;i++)homefrag.game.step(1/60);homefrag.tick(.02)""")
-    assert 'Gyro on' in p.inner_text('#gyro')
-    p.screenshot(path='/tmp/gyro.png')
-    def turn():
-        angles=p.evaluate("""() => {
-          const {game,aim}=homefrag
-          const a=game.camera.quaternion.clone()
-          return [[140,65],[110,90]].map(([alpha,beta])=>{
-            sensor(alpha,beta)
-            for(let i=0;i<25;i++)aim.update(1/60,game.camera.quaternion)
-            return a.angleTo(game.camera.quaternion)
-          })
-        }""")
-        assert min(angles)>.35,angles
-    turn()
+    p.evaluate("sensor(110,65)")
+    assert p.evaluate("homefrag.game.state==='menu'")
+    p.evaluate("sensor(115,65)")
+    p.wait_for_function("homefrag.game.state==='play' && document.querySelector('video').videoWidth>0")
+    p.evaluate("for(let i=0;i<120;i++)homefrag.game.step(1/60);homefrag.tick(.02)")
+    assert p.evaluate("!homefrag.game.room?.visible")
+    p.screenshot(path='/tmp/aimtest.png')
+    p.mouse.move(300,200)
+    p.mouse.down()
+    p.mouse.move(550,100,steps=3)
+    p.mouse.up()
+    p.keyboard.down('ArrowRight')
+    p.evaluate('homefrag.tick(.05)')
+    p.keyboard.up('ArrowRight')
+    assert p.evaluate('homefrag.game.camera.quaternion.w>.999')
+    angles=p.evaluate("""() => {
+      const {game,aim}=homefrag
+      const a=game.camera.quaternion.clone()
+      return [[145,65],[115,90]].map(([alpha,beta])=>{
+        sensor(alpha,beta)
+        for(let i=0;i<25;i++)aim.update(1/60,game.camera.quaternion)
+        return a.angleTo(game.camera.quaternion)
+      })
+    }""")
+    assert min(angles)>.35,angles
     p.tap('#gyro')
     p.evaluate('homefrag.tick(.02)')
     assert p.evaluate('homefrag.game.camera.quaternion.w>.999')
@@ -47,15 +58,8 @@ with sync_playwright() as pw:
     p.evaluate('homefrag.game.step(1/60)')
     assert p.evaluate('homefrag.game.hits>0')
     p.tap('#pause')
-    p.tap('#gyroMode')
-    assert not p.evaluate('homefrag.aim.seen')
     p.tap('#quit')
-    print('Arena permission denial, retry, late motion, rotation, recenter, hit and touch selection passed')
-    p.tap('#cameraRange')
-    p.evaluate('sensor(26,80)')
-    p.wait_for_function("homefrag.game.state==='play' && document.querySelector('video').videoWidth>0")
-    p.evaluate('homefrag.tick(.02)')
-    turn()
+    assert p.evaluate("!document.querySelector('video').srcObject")
     assert not errors,errors
-    print('Camera range simulation passed')
+    print('Denied access, late sensors, rotation, no drag, recenter, camera and hit passed')
     b.close()

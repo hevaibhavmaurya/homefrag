@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Homefrag</title>
-<meta name="application-description" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Six guns, upgrades and a practice room for devices with no camera. A laser tag style first-person shooting game.">
+<meta name="application-description" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Six guns, upgrades and a motion-controlled camera range. A laser tag style first-person shooting game.">
 <meta name="description" content="A mobile first-person drone survival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0e1315">
@@ -24,9 +24,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
 h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:.95;margin:0;text-wrap:balance}
 [hidden]{display:none!important}
-#video,#view,#pad{position:fixed;inset:0;width:100%;height:100%}
+#video,#view{position:fixed;inset:0;width:100%;height:100%}
 #video{object-fit:cover;visibility:hidden;background:#000}.live #video{visibility:visible}
-#pad{touch-action:none;display:none}[data-screen=play] #pad{display:block}
+[data-screen=play]{touch-action:none}
 .screen{position:fixed;inset:0;display:none;padding:calc(20px + var(--t)) calc(22px + var(--r)) calc(22px + var(--b)) calc(22px + var(--l))}
 [data-screen=menu] #menu,[data-screen=pause] #paused,[data-screen=upgrade] #upgrade,[data-screen=over] #over{display:flex;flex-direction:column}
 .main{min-height:56px;padding:0 24px;border-radius:12px;background:var(--ivory);color:var(--ink);font-weight:600;font-size:19px;touch-action:manipulation}
@@ -51,17 +51,17 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 @media(orientation:landscape){#menu{justify-content:center}#menu>*{max-width:min(46vw,460px)}#menu h1{font-size:clamp(48px,10vw,120px)}}
 @media(orientation:landscape) and (max-height:430px){#menu p{margin-bottom:10px;font-size:15px}#menu .main{min-height:48px}#menu small{font-size:13px}}
 </style>
-<dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are optional. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
+<dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are required for solo play. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
 <main id="menu"  class="screen">
   <div id="unit"><i></i> HF &nbsp; / &nbsp; DRONE INTERCEPT</div>
   <div id="serial">02 &nbsp; / &nbsp; STRIKER</div>
   <h1>Homefrag</h1>
-  <p>Hold your ground. Destroy incoming drones and shoot striped crates to resupply.</p>
+  <p>Your room is the arena. Enable camera and motion, then turn your phone to track drones.</p>
   <div id="best"></div>
   <button id="browse">Armoury</button><button id="inspect" style="position:fixed;top:calc(14px + var(--t));right:18px;background:#25191399;padding:8px 12px;border-radius:7px;font-size:13px">Phone check</button><div class="camActions"><button id="start" class="main">Play in my room</button><button id="cameraRange" class="main">Camera range</button></div>
   <div id="cameraError" role="alert" hidden></div>
-  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Arena range</button><button class="plain" id="lab">Duo / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
-  <small>Adults only · Private indoor spaces · Flashing lights<br>Drag to aim · Space to fire · R to reload · Esc to pause.</small>
+  <div class="row"><button hidden id="practice" class="plain">Solo arena</button><button class="plain" hidden id="range">Arena range</button><button class="plain" id="lab">Duo / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
+  <small>Adults only · Private indoor spaces · Flashing lights<br>Turn your phone to aim · Tap Aim for sights · Hold Fire to shoot.</small>
 </main>
 
 <style>
@@ -83,7 +83,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #fire{width:96px;height:96px;background:conic-gradient(var(--yellow) calc(var(--load,1)*360deg),rgb(29 26 23/.6) 0)!important;color:var(--ivory)}
 #fire span{width:80px;height:80px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-size:20px}#fire.down span{background:#a82209;scale:.94}
 #ammo{grid-column:1/-1;font-size:28px}
-#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%}
+.cleanSight #cross b,.cleanSight #cross::before{display:none}#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%}
 #cross b{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.6)}
 #cross::before{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35);opacity:.85}
 #cross svg{position:absolute;inset:-4px;opacity:0;stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 1px #000)}
@@ -98,7 +98,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 @media(max-width:374px){#guns button{padding:0 7px;font-size:13px}}
 @media(orientation:portrait){#guns{flex-direction:column;align-items:stretch}#guns button{min-height:44px;text-align:left}#hp{bottom:calc(182px + var(--b))}}
 </style>
-<div id="pad"></div>
+
 <section id="hud" aria-label="Game">
   <div id="hurt"></div>
   <div id="tl"><div class="big" id="score">0</div><span id="wave">Wave 1</span>, <span id="left"></span><button id="gyro">Gyro · Check</button></div>
@@ -121,7 +121,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
 #over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
 </style>
-<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><button id="gyroMode" class="plain">Enable gyro</button><small id="motionHelp"></small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
+<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><small id="motionHelp">Turn your phone to aim. Tap Aim to use the sights.</small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reticle" class="plain"></button><button id="haptic" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
 <section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
 <section id="over" class="screen"><h2 id="o-title">You went down</h2>
   <dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
@@ -242,6 +242,38 @@ body.viewing #menu{display:none}
 #armoury .main{min-height:42px}
 #armoury footer,#armoury nav{z-index:1}
 @media(orientation:portrait){#serial{display:none}#readout{flex-direction:column}#specs{gap:8vw}#selectGun{width:100%}#spin{inset:20% 0 28%}#armoury header{margin-top:6vh}}
+
+#menu [hidden]{display:none!important}
+.busy #menu button{pointer-events:none}
+#cameraError{border-left:3px solid #ffbc52;line-height:1.25;margin-top:8px}
+#gyro{background:#11191dbb}
+@media(orientation:landscape){
+#right,.mirror #right{display:contents}
+#right button,#ammo{position:absolute}
+#right #aim,#right #fire{width:clamp(66px,21vh,100px);height:clamp(66px,21vh,100px);bottom:calc(8vh + var(--b));background:#0a121962!important;border:2px solid #ffffffc9;text-transform:uppercase;letter-spacing:1px}
+#right #aim{left:calc(6vw + var(--l));right:auto}
+#right #aim.lit{background:#f8bc5add!important;color:#14191f}
+#right #fire{right:calc(6vw + var(--r));bottom:calc(8vh + var(--b) + var(--lift,0vh));border-color:#ffbd51}
+#fire span{width:87%;height:87%;background:#121b2144;font-size:14px}
+#right #reload{right:calc(6vw + var(--r) + clamp(70px,22vh,105px));bottom:calc(8vh + var(--b));width:54px;height:54px;font-size:12px}
+#ammo{top:calc(64px + var(--t));right:calc(18px + var(--r))}
+#hp,.mirror #hp{top:calc(120px + var(--t));bottom:auto;width:90px;left:calc(16px + var(--l));right:auto}
+#hp .big,#ammo.big{font-size:20px}
+#guns,.mirror #guns{left:50%;right:auto;translate:-50% 0;bottom:calc(7px + var(--b));display:flex}
+#guns button{padding:0 5px;font-size:11px;min-height:32px}
+#guns,#hp,.mirror #guns>*,.mirror #hp>*,.mirror #right>*{transform:none!important}
+.mirror #right #fire{left:calc(6vw + var(--l));right:auto}
+.mirror #right #reload{left:calc(6vw + var(--l) + clamp(70px,22vh,105px));right:auto}
+.mirror #right #aim{right:calc(6vw + var(--r));left:auto}
+#fps{display:none}
+}
+@media(orientation:landscape) and (max-height:460px){
+#menu{padding:12px 5vw;justify-content:safe center}
+#menu h1{font-size:48px;margin:4px 0}
+#menu small{line-height:1.25}
+#menu .camActions button{min-height:44px;font-size:14px}
+#menu .row:has(>button:only-child[hidden]){display:none}
+}
 </style>
 <section id="armoury" hidden>
 <div><nav><button id="backToMenu">‹ &nbsp; Back</button><button id="switchTab">Drones</button></nav>

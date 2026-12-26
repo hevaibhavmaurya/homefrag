@@ -24,23 +24,21 @@ Open http://localhost:3000. For development, use `pnpm dev` and open the Vite UR
 
 For experimental AR duels run `pnpm vision` **before** building. This requires curl and fetches Google's Pose Landmarker Lite task, checks its checksum and stages MediaPipe runtime files locally. These assets are excluded from Git. If you already built without the model, run `pnpm exec turbo run build --force` after staging it. Confirm /vision/pose.task returns a file. The optional Dockerfile includes this step. Use `docker build -t homefrag .` and `docker run --rm -p 127.0.0.1:3000:3000 homefrag`.
 
-To create a self-contained solo game, run `pnpm --filter web solo` and open `apps/web/dist/Homefrag-Solo.html` directly in a WebGL 2 browser. The arena and range work offline. Camera modes request live video on compatible browsers. Local files may be denied camera access. Serve over HTTPS for reliable permission prompts, multiplayer and AR.
+To create a self-contained solo game, run `pnpm --filter web solo` and open `apps/web/dist/Homefrag-Solo.html` directly in a WebGL 2 browser. Solo waves and training use live video and phone rotation. Camera modes request live video on compatible browsers. Local files may be denied camera access. Serve over HTTPS for reliable permission prompts, multiplayer and AR.
 
 ## Play
 
 | Mode | Controls and rules |
 | --- | --- |
-| Solo arena | Stay in one spot and clear drone waves. Break the Overseer's pods before hitting its core. Choose an upgrade every fifth wave. |
 | Play in my room | Rotational aiming with a camera background. This mode uses simulated boundaries. The camera image does not supply collision geometry. |
-| Camera range | Aim at a training drone over live video. Rotate or tilt your phone with motion access, or drag if unavailable. No incoming damage. |
-| Arena range | Stationary targets, no incoming damage, unlimited reloads. |
+| Camera range | Aim at a training drone over live video. Rotate or tilt your phone with motion access. Wait for the motion check before play. No incoming damage. |
 | Duo / AR | Host, tell your partner the four letters and have them join the same server. Move the cube to check synchronisation. |
 | Target duel | Both players select a weapon and tap Target duel. Tap the moving target to damage the rival. The server tracks 500 HP, ammunition, cooldowns, reloads, points and best of three. The centre gives extra damage. |
 | AR drone | Mark a textured surface. The first scout stays fixed for distance checks. On WebXR it begins moving after the first kill. |
 | AR cube | Both players mark the same two points A and B, in order, at least 40 cm apart. The cube moves toward B in 10 cm increments. |
 | AR duel | Experimental. Both players must use WebXR with camera access, CPU depth, vision assets and matching surface marks. A fresh pose, reported phone position, line of sight and matching depth are required to score. |
 
-In solo, drag or use WASD / arrow keys to aim. Space fires, R reloads, E aims, 1 through 6 select weapons, Q cycles grenades and holding G previews a throw. Release G to throw. Tap the grenade name on touch screens to switch type. Shoot striped ammunition boxes to collect them. Pause with Escape to change the firing side, button height, effects and rendering resolution.
+In solo, turn the phone to aim. Space fires, R reloads, E aims, 1 through 6 select weapons, Q cycles grenades and holding G previews a throw. Release G to throw. Tap the grenade name on touch screens to switch type. Shoot striped ammunition boxes to collect them. Pause with Escape to change the firing side, button height, effects and rendering resolution.
 
 Use a clear, private, level space with consenting players. Keep away from stairs. Stop if tracking drifts. Effects can flash. The phone check shows available APIs. Actual permissions and simultaneous camera/depth access are tested only during use. No camera images are sent to the game server. Positions and hit claims for AR duels are transient. Scores and preferences for solo stay on the device.
 
@@ -60,6 +58,8 @@ Run `python tests/camera.py` with Python Playwright and the server running local
 
 ## Motion aiming
 
-Camera range uses video. Arena range uses the warehouse. Both use phone orientation when the browser provides it, and support drag aiming. Hold the phone at your preferred angle while starting. The first valid sample sets the center, including when readings arrive late. Tap the green gyro button to center again. Tap an amber status to retry, or pause for motion help and touch-only mode. A rate-only sensor can drift and may need periodic recentering.
+Both solo modes check for rotation before starting the camera. Gently turn the phone during setup, then aim by rotating or tilting. Tap the motion indicator to recenter. Aim opens the sights. Swipes and keyboard movement cannot steer the view. A rate-only sensor can drift. Pause to adjust the center mark, haptics or handedness.
 
-Open the game directly in a phone browser and allow motion access. Try the hosted HTTPS version if a local file or preview blocks sensors. Run `pnpm --filter web solo` and `python tests/gyro.py` to simulate permission denial, late sensor events and both ranges with Playwright.
+Serve over HTTPS and allow motion and camera access. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
+
+See the [reference review](docs/reference-review.md) for gameplay priorities and coverage.

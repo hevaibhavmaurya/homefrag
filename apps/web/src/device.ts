@@ -1,6 +1,8 @@
 // Camera, motion sensor, screen lock and vibration, with fallbacks for each.
 import { Quaternion, Euler, Vector3, MathUtils } from 'three'
 
+// Convert the device frame to the rear-facing camera before screen rotation.
+const cameraBasis = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2)
 const VIEW = new Vector3(0, 0, 1)
 const screenTurn = () => screen.orientation?.angle ?? window.orientation ?? 0
 const rad = MathUtils.degToRad
@@ -12,13 +14,12 @@ export class Aim {
   centre = new Quaternion()
   seen = false
   first = true
-  yaw = 0
-  pitch = 0
+  moved = false
   e = new Euler()
   t = new Quaternion()
   f = new Vector3()
   source: 'orientation' | 'rate' | null = null
-  status = 'Touch'
+  status = 'Idle'
   private last = 0
   private turn = 0
   private epoch = 0
@@ -34,11 +35,13 @@ export class Aim {
     this.source = source
     this.status = source === 'orientation' ? 'Gyro on' : 'Gyro rate'
     if (reset) this.recentre()
+    else if (!this.moved && this.centre.angleTo(this.t.copy(this.raw).invert()) > rad(1.5))
+      this.moved = true
   }
   onEvent = (ev: DeviceOrientationEvent) => {
     if (!Number.isFinite(ev.alpha) || !Number.isFinite(ev.beta)) return
     this.e.set(rad(ev.beta!), rad(ev.alpha!), -rad(ev.gamma ?? 0), 'YXZ')
-    this.raw.setFromEuler(this.e)
+    this.raw.setFromEuler(this.e).multiply(cameraBasis)
     this.sample('orientation')
   }
   // Some browsers report angular velocity without a usable orientation.
@@ -66,8 +69,9 @@ export class Aim {
     this.raw.identity()
     this.last = 0
     this.source = null
+    this.moved = false
     this.seen = false
-    this.status = 'Touch'
+    this.status = 'Idle'
   }
   async start() {
     this.stop()
@@ -104,22 +108,17 @@ export class Aim {
     return this.seen
   }
   recentre() {
-    this.yaw = this.pitch = 0
     this.first = true
     this.centre.copy(this.raw).invert()
   }
-  drag(dx: number, dy: number, zoom = 1) {
-    this.yaw -= dx * 0.0042 * zoom
-    this.pitch = MathUtils.clamp(this.pitch - dy * 0.0042 * zoom, -1.2, 1.2)
-  }
   update(dt: number, target: Quaternion) {
-    this.q.setFromEuler(this.e.set(this.pitch, this.yaw, 0, 'YXZ'))
+    this.q.identity()
     if (this.seen) {
       this.q.multiply(this.centre).multiply(this.raw)
       if (this.first) {
         target.copy(this.q)
         this.first = false
-      } else target.slerp(this.q, 1 - Math.exp(-dt * 32))
+      } else target.slerp(this.q, 1 - Math.exp(-dt * 68))
     } else target.copy(this.q)
   }
 }
@@ -164,7 +163,7 @@ export async function keepAwake(on: boolean) {
 }
 export const buzz = (p: number | number[]) => {
   try {
-    navigator.vibrate?.(p)
+    if (!save.read().quietHaptics) navigator.vibrate?.(p)
   } catch {
     /* not supported */
   }
@@ -179,6 +178,8 @@ type Preferences = {
   muted?: boolean
   quality?: number
   reduced?: boolean
+  hideReticle?: boolean
+  quietHaptics?: boolean
 }
 export const save = {
   read(): Preferences {

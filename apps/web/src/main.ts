@@ -171,15 +171,36 @@ async function begin(wantCamera: boolean, range = false) {
   initAudio()
   try {
     // motion has to be asked first, while the tap still counts
-    const motion = await aim.start()
-    $('cameraError').hidden = true
+    const message = $('cameraError')
+    message.hidden = true
     if (wantCamera) {
+      message.textContent = 'Allow motion and gently turn your phone to check aiming.'
+      message.hidden = false
+      const received = await aim.start()
+      if (received || aim.status === 'No signal') {
+        for (let i = 0; i < 60 && !aim.moved; i++)
+          await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (!aim.moved) {
+        message.textContent =
+          aim.status === 'Blocked'
+            ? 'Motion blocked. Allow motion in browser settings and tap the mode again.'
+            : aim.status === 'Needs HTTPS'
+              ? 'Motion requires a secure connection. Open the game over HTTPS.'
+              : aim.seen
+                ? 'No rotation detected. Tap again and gently turn the phone.'
+                : 'No motion readings. Open the HTTPS game directly in a phone browser and enable motion sensors.'
+        aim.stop()
+        if (game.state !== 'menu') $('home').click()
+        return
+      }
+      message.textContent = 'Motion ready. Allow the rear camera to play.'
       if (!(video.srcObject as MediaStream | null)?.active) usingCamera = await startCamera(video)
       else usingCamera = true
       if (!usingCamera) {
         aim.stop()
         $('cameraError').textContent =
-          'Camera unavailable. Allow camera access and retry in an HTTPS browser, or choose Solo arena.'
+          'Camera unavailable. Allow camera access and retry in a phone browser over HTTPS.'
         $('cameraError').hidden = false
         if (game.state !== 'menu') $('home').click()
         return
@@ -190,7 +211,7 @@ async function begin(wantCamera: boolean, range = false) {
       usingCamera = false
     }
     body.classList.toggle('live', usingCamera)
-    body.classList.toggle('drag', !motion)
+    message.hidden = true
     monitor.reset()
     wipe()
     aim.recentre()
@@ -200,7 +221,6 @@ async function begin(wantCamera: boolean, range = false) {
     keepAwake(true)
     show('play')
     motionUI()
-    if (!motion) toast('Drag to aim or tap Gyro to retry')
   } finally {
     busy = false
     body.classList.remove('busy')
@@ -212,15 +232,18 @@ $('inspect').onclick = async () => {
   const c = await capabilities()
   $('compat').textContent = [
     c.secure ? 'Secure context' : 'HTTPS required for sensors',
-    c.xr ? 'WebXR available · test depth in AR' : 'Stationary mode · drag to aim',
+    c.xr ? 'WebXR available · test depth in AR' : 'Stationary mode · rotate to aim',
     c.video ? 'Camera API available' : 'Camera unavailable',
-    c.motion ? 'Motion API available' : 'Touch aiming only',
+    c.motion ? 'Motion API available' : 'Motion required for play',
     c.offline ? 'Offline caching supported' : 'Online only',
     monitor.summary(),
   ].join('\n')
 }
 $('done').onclick = () => check.close()
-$('range').onclick = () => begin(false, true)
+// Isolate sensor-free regression scenes from player modes.
+const diagnostics = new URLSearchParams(location.search).get('test') === 'arena'
+$('range').hidden = $('practice').hidden = !diagnostics
+$('range').onclick = () => diagnostics && begin(false, true)
 function layout() {
   const { leftHand, lift = 0 } = save.read()
   body.classList.toggle('mirror', !!leftHand)
@@ -239,7 +262,7 @@ $('height').oninput = () => {
 layout()
 $('cameraRange').onclick = () => begin(true, true)
 $('start').onclick = () => begin(true)
-$('practice').onclick = () => begin(false)
+$('practice').onclick = () => diagnostics && begin(false)
 $('again').onclick = () => begin(usingCamera, game.range)
 $('home').onclick = $('quit').onclick = () => {
   wipe()
@@ -249,66 +272,41 @@ $('home').onclick = $('quit').onclick = () => {
   game.guns.forEach((g) => (g.g.visible = false))
   if (game.room) game.room.visible = false
   stopCamera(video)
+  usingCamera = false
   body.classList.remove('live')
   keepAwake(false)
   show('menu')
 }
 
-let previousMotion = ''
 function motionUI() {
-  if (previousMotion === aim.status) return
-  previousMotion = aim.status
-  body.classList.toggle('drag', !aim.seen)
-  $('gyro').textContent = aim.seen ? aim.status + ' · Center' : 'Gyro · ' + aim.status
+  put('gyro', aim.seen ? 'Motion · Center' : 'Test scene')
   $('gyro').dataset.ready = String(aim.seen)
-  $('gyroMode').textContent = aim.seen ? 'Use touch only' : 'Enable gyro'
-  $('motionHelp').textContent = aim.seen
-    ? 'Turn or tilt to aim. Tap the gyro indicator to recenter.'
-    : aim.status === 'Blocked'
-      ? 'Motion access blocked. Allow motion in browser settings, then retry.'
-      : aim.status === 'Checking'
-        ? 'Turn your phone slightly…'
-        : aim.status === 'Touch'
-          ? 'Drag to aim.'
-          : 'No motion data. Try a phone browser over HTTPS and allow motion access. Drag to aim meanwhile.'
-}
-async function retryMotion() {
-  if (aim.status === 'Checking') return
-  const pending = aim.start()
-  motionUI()
-  const ready = await pending
-  if (game.state === 'menu') return
-  motionUI()
-  if (game.state === 'play') toast(ready ? 'Gyro active · Turn to aim' : $('motionHelp').textContent!)
 }
 $('gyro').onclick = () => {
-  if (!aim.seen) {
-    void retryMotion()
-    return
-  }
   aim.recentre()
   toast('Aim centered')
-}
-$('gyroMode').onclick = () => {
-  if (!aim.seen) {
-    void retryMotion()
-    return
-  }
-  aim.stop()
-  aim.recentre()
-  motionUI()
 }
 function pause() {
   if (game.state === 'play') {
     $('session').textContent = monitor.summary()
     game.grenades.release(true)
-    keys.clear()
     game.state = 'pause'
     game.release()
     show('pause')
   }
 }
 $('pause').onclick = pause
+video.addEventListener('playing', () => {
+  const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]
+  if (track)
+    track.onended = () => {
+      if (video.srcObject && usingCamera) {
+        $('home').click()
+        $('cameraError').textContent = 'Camera disconnected. Tap your mode to reconnect.'
+        $('cameraError').hidden = false
+      }
+    }
+})
 $('resume').onclick = () => {
   initAudio()
   video.srcObject && video.play().catch(() => {})
@@ -372,26 +370,9 @@ holdBtn($('aim'), () => {
 })
 holdBtn($('reload'), () => game.reload())
 
-const drags = new Map<number, [number, number]>(),
-  pad = $('pad')
-pad.addEventListener('pointerdown', (e) => {
-  drags.set(e.pointerId, [e.clientX, e.clientY])
-  pad.setPointerCapture?.(e.pointerId)
-})
-pad.addEventListener('pointermove', (e) => {
-  const p = drags.get(e.pointerId)
-  if (!p) return
-  aim.drag(-(e.clientX - p[0]), -(e.clientY - p[1]), 1 - 0.34 * game.zoom)
-  p[0] = e.clientX
-  p[1] = e.clientY
-})
-for (const t of ['pointerup', 'pointercancel'])
-  pad.addEventListener(t, (e) => drags.delete((e as PointerEvent).pointerId))
-const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   if (e.repeat || body.dataset.screen !== 'play') return
   const k = e.key.toLowerCase()
-  keys.add(k)
   if (k === 'g') ord.hold()
   if (k === 'q') $('cycle').click()
   if (k === ' ') {
@@ -408,7 +389,6 @@ addEventListener('keydown', (e) => {
 })
 addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase()
-  keys.delete(k)
   if (k === 'g') ord.release()
   if (k === ' ') game.release()
 })
@@ -439,10 +419,18 @@ $('throw').onpointerdown = (e) => {
 $('throw').onpointerup = () => ord.release()
 $('throw').onpointercancel = () => ord.release(true)
 addEventListener('blur', () => {
-  keys.clear()
   game.release()
   ord.release(true)
 })
+$('reticle').onclick = () => {
+  save.write({ hideReticle: !save.read().hideReticle })
+  settings()
+}
+$('haptic').onclick = () => {
+  save.write({ quietHaptics: !save.read().quietHaptics })
+  settings()
+  buzz(20)
+}
 $('reduced').onclick = () => {
   game.calm = !game.calm
   save.write({ reduced: game.calm })
@@ -454,6 +442,10 @@ $('quality').onclick = () => {
 }
 function settings() {
   const { quality = 0, reduced = game.calm } = save.read()
+  const { hideReticle, quietHaptics } = save.read()
+  $('reticle').textContent = hideReticle ? 'Show center mark' : 'Hide center mark'
+  body.classList.toggle('cleanSight', !!hideReticle)
+  $('haptic').textContent = 'Haptics · ' + (quietHaptics ? 'Off' : 'On')
   game.calm = reduced
   game.quality = Math.min(devicePixelRatio, [2, 1, 1.25, 1.6, 2][quality])
   game.resize()
@@ -521,26 +513,12 @@ let prev = performance.now(),
   frames = 0
 const displayModel = armoury(game)
 function tick(dt: number) {
-  motionUI()
   if (displayModel(dt)) {
     game.render()
     return
   }
   if (game.state === 'menu') game.drawMenu(dt)
   else {
-    if (keys.size) {
-      const s = 900 * dt
-      aim.drag(
-        (Number(keys.has('arrowleft') || keys.has('a')) -
-          Number(keys.has('arrowright') || keys.has('d'))) *
-          -s *
-          0.5,
-        (Number(keys.has('arrowup') || keys.has('w')) -
-          Number(keys.has('arrowdown') || keys.has('s'))) *
-          -s *
-          0.4,
-      )
-    }
     if (game.state !== 'pause') {
       aim.update(dt, game.camera.quaternion)
       accumulator = Math.min(accumulator + dt, 4 / 60)
