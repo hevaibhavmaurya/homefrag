@@ -21,17 +21,22 @@ export class Aim {
   source: 'orientation' | 'rate' | null = null
   status = 'Idle'
   lastCheck = 'Motion not tested yet'
+  private sampledAt = 0
+  get stale() {
+    return this.seen && performance.now() - this.sampledAt > 1800
+  }
   private last = 0
-  private turn = 0
+
   private epoch = 0
   private readyAt = 0
   private integrated = new Quaternion()
 
   private sample(source: 'orientation' | 'rate') {
+    this.sampledAt = performance.now()
     const angle = screenTurn()
     this.raw.multiply(this.t.setFromAxisAngle(VIEW, -rad(angle)))
-    const reset = this.source !== source || this.turn !== angle
-    this.turn = angle
+    const reset = !this.source
+
     this.seen = true
     this.source = source
     this.status = source === 'orientation' ? 'Gyro on' : 'Gyro rate'
@@ -40,6 +45,7 @@ export class Aim {
       this.moved = true
   }
   onEvent = (ev: DeviceOrientationEvent) => {
+    if (this.source === 'rate' && this.moved) return
     if (!Number.isFinite(ev.alpha) || !Number.isFinite(ev.beta)) return
     this.e.set(rad(ev.beta!), rad(ev.alpha!), -rad(ev.gamma ?? 0), 'YXZ')
     this.raw.setFromEuler(this.e).multiply(cameraBasis)
@@ -182,6 +188,7 @@ type Preferences = {
   bestWave?: number
   leftHand?: boolean
   lift?: number
+  flick?: boolean
   muted?: boolean
   quality?: number
   reduced?: boolean
@@ -203,4 +210,11 @@ export const save = {
       /* private mode */
     }
   },
+}
+
+// Match a centred object-fit:cover crop. The stream does not expose intrinsics.
+export function cameraFov(streamAspect: number, viewportAspect: number, horizontal = 70) {
+  return MathUtils.radToDeg(
+    2 * Math.atan(Math.tan(rad(horizontal) / 2) / Math.max(streamAspect, viewportAspect)),
+  )
 }

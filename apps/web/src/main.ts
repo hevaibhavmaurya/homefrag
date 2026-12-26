@@ -1,3 +1,7 @@
+import field from './field.css?inline'
+const theme = document.createElement('style')
+theme.textContent = field
+document.body.append(theme)
 import { armoury } from './viewer.ts'
 import { capabilities, FrameMonitor } from '../../../packages/device-check/index.ts'
 const monitor = new FrameMonitor()
@@ -6,7 +10,7 @@ import './lab.tsx'
 import * as T from 'three'
 import { ORDNANCE, GUNS, PLAYER } from '../../../packages/content/index.ts'
 import { Game } from './game.ts'
-import { Aim, startCamera, stopCamera, keepAwake, buzz, save } from './device.ts'
+import { cameraFov, Aim, startCamera, stopCamera, keepAwake, buzz, save } from './device.ts'
 import { initAudio, setMuted, sfx, rotors } from './audio.ts'
 
 declare global {
@@ -157,8 +161,13 @@ function banner(t: string, sub: string) {
   clearTimeout(bannerTimer)
   bannerTimer = setTimeout(() => $('banner').classList.remove('on'), sub ? 2600 : 1500)
 }
+$('rankCard').onclick = () => $('career').click()
+window.addEventListener('roomscore', showBest)
 function showBest() {
   const s = save.read()
+  const xp = s.xp || 0
+  $('rankText').textContent = 'Level ' + (1 + Math.floor(xp / 500))
+  ;($('progress') as HTMLProgressElement).value = xp % 500
   $('best').textContent = s.best ? `Best score ${s.best.toLocaleString()}, wave ${s.bestWave}` : ''
 }
 
@@ -324,7 +333,7 @@ $('inspect').onclick = async () => {
           : 'Local page',
     aim.lastCheck,
     c.secure ? 'Secure context' : 'HTTPS required for sensors',
-    c.xr ? 'WebXR available · test depth in AR' : 'Stationary mode · rotate to aim',
+    c.xr ? 'WebXR available · test depth in AR' : 'Room play will try visual tracking · no depth',
     c.video ? 'Camera API available' : 'Camera unavailable',
     c.motion ? 'Motion API available' : 'Motion required for play',
     c.offline ? 'Offline caching supported' : 'Online only',
@@ -386,9 +395,23 @@ function pause() {
     game.state = 'pause'
     game.release()
     show('pause')
+    $('paused').scrollTop = 0
   }
 }
 $('pause').onclick = pause
+$('options').onclick = () => {
+  $('pauseTitle').textContent = 'Settings'
+  $('closeOptions').hidden = false
+  body.classList.add('options')
+  show('pause')
+  $('paused').scrollTop = 0
+}
+$('closeOptions').onclick = () => {
+  $('pauseTitle').textContent = 'Paused'
+  $('closeOptions').hidden = true
+  body.classList.remove('options')
+  show('menu')
+}
 video.addEventListener('playing', () => {
   const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]
   if (track)
@@ -401,7 +424,7 @@ video.addEventListener('playing', () => {
     }
 })
 $('resume').onclick = () => {
-  if (portrait.matches) return
+  if (portrait.matches || (usingCamera && aim.stale)) return
   initAudio()
   video.srcObject && video.play().catch(() => {})
   game.state = 'play'
@@ -458,10 +481,17 @@ holdBtn(
   () => game.press(),
   () => game.release(),
 )
-holdBtn($('aim'), () => {
-  game.aiming = !game.aiming
-  $('aim').classList.toggle('lit', game.aiming)
-})
+holdBtn(
+  $('aim'),
+  () => {
+    game.aiming = true
+    $('aim').classList.add('lit')
+  },
+  () => {
+    game.aiming = false
+    $('aim').classList.remove('lit')
+  },
+)
 holdBtn($('reload'), () => game.reload())
 
 addEventListener('keydown', (e) => {
@@ -520,6 +550,32 @@ $('reticleSetting').onclick = () => {
   save.write({ hideReticle: !save.read().hideReticle })
   settings()
 }
+let flick = !!save.read().flick
+$('flick').onclick = () => {
+  flick = !flick
+  save.write({ flick })
+  settings()
+}
+let lastFlick = 0
+const sightLine = new T.Vector3()
+let previousPitch = 0
+function flickReload(dt: number) {
+  sightLine.set(0, 0, -1).applyQuaternion(game.camera.quaternion)
+  const pitch = Math.asin(T.MathUtils.clamp(sightLine.y, -1, 1))
+  const now = performance.now()
+  if (
+    flick &&
+    game.state === 'play' &&
+    dt > 0 &&
+    pitch < -0.19 &&
+    previousPitch - pitch > dt * 2.7 &&
+    now - lastFlick > 1000
+  ) {
+    game.reload()
+    lastFlick = now
+  }
+  previousPitch = pitch
+}
 $('haptic').onclick = () => {
   save.write({ quietHaptics: !save.read().quietHaptics })
   settings()
@@ -539,6 +595,7 @@ function settings() {
   const { hideReticle, quietHaptics } = save.read()
   $('reticleSetting').textContent = hideReticle ? 'Show center mark' : 'Hide center mark'
   body.classList.toggle('cleanSight', !!hideReticle)
+  $('flick').textContent = 'Flick down to reload · ' + (flick ? 'On' : 'Off')
   $('haptic').textContent = 'Haptics · ' + (quietHaptics ? 'Off' : 'On')
   game.calm = reduced
   game.quality = Math.min(devicePixelRatio, [2, 1, 1.25, 1.6, 2][quality])
@@ -555,9 +612,12 @@ function hud() {
   put('health', Math.ceil(game.health))
   put('wave', (usingCamera ? 'CAM · ' : '') + (game.range ? 'Range' : `Wave ${game.wave}`))
   put('left', game.range ? game.kills + ' down' : `${game.drones.length + game.queue.length} left`)
-  $('hbar').style.transform = `scaleX(${game.health / game.mods.maxHealth})`
+  $('hbar').style.transform = `scaleY(${game.health / game.mods.maxHealth})`
   $('hp').classList.toggle('low', game.health < 30)
   const g = game.gun
+  $('rounds').style.setProperty('--fill', String(g.ammo / game.magOf(g)))
+  $('rounds').style.setProperty('--count', String(game.magOf(g)))
+  $('rounds').classList.toggle('low', g.ammo <= game.magOf(g) * 0.2)
   put('ammo', game.reloading > 0 ? 'Reloading' : `${g.ammo}/${g.reserve}`)
   $('fire').style.setProperty(
     '--load',
@@ -635,7 +695,17 @@ function tick(dt: number) {
   if (game.state === 'menu') game.drawMenu(dt)
   else {
     if (game.state !== 'pause') {
+      if (usingCamera && aim.stale) {
+        pause()
+        $('session').textContent = 'Motion interrupted · move the phone gently before resuming'
+        return
+      }
       aim.update(dt, game.camera.quaternion)
+      if (usingCamera) flickReload(dt)
+      game.baseFov =
+        usingCamera && video.videoWidth
+          ? cameraFov(video.videoWidth / video.videoHeight, game.camera.aspect)
+          : PLAYER.fov
       accumulator = Math.min(accumulator + dt, 4 / 60)
       while (accumulator >= 1 / 60) {
         game.step(1 / 60)
@@ -644,7 +714,7 @@ function tick(dt: number) {
       if (!usingCamera) game.jolt()
     }
     if (usingCamera)
-      video.style.transform = `scale(${Math.tan((PLAYER.fov * Math.PI) / 360) / Math.tan((game.camera.fov * Math.PI) / 360)})`
+      video.style.transform = `scale(${Math.tan((game.baseFov * Math.PI) / 360) / Math.tan((game.camera.fov * Math.PI) / 360)})`
     hud()
   }
   game.render()

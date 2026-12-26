@@ -137,7 +137,13 @@ export class Fx {
     this.mesh.instanceColor!.needsUpdate = true
   }
   explode(pos: T.Vector3, color: number, scale = 1) {
-    this.burst(pos, color, Math.round(14 * Math.min(scale, 2.4)), 2.1 * Math.sqrt(scale), 0.055 * scale)
+    this.burst(
+      pos,
+      color,
+      Math.round(14 * Math.min(scale, 2.4)),
+      2.1 * Math.sqrt(scale),
+      0.055 * scale,
+    )
     this.flash(pos, 0xffe2a8, 0.95 * scale, 0.18, 1)
     this.flash(pos, 0xff6a20, 1.0 * scale, 0.4, 0.8)
     const r = this.blasts.find((x) => x.life <= 0)
@@ -153,7 +159,7 @@ export class Fx {
     }
   }
 
-  update(dt: number) {
+  update(dt: number, floor = -1.42) {
     let dirty = false
     this.shards.forEach((p, i) => {
       if (p.life <= 0) return
@@ -163,10 +169,10 @@ export class Fx {
         this.mesh.setMatrixAt(i, HIDE)
         return
       }
-      p.v.y -= 5.5 * dt
+      p.v.y -= 9.81 * dt
       p.p.addScaledVector(p.v, dt)
-      if (p.p.y < -1.42) {
-        p.p.y = -1.42
+      if (p.p.y < floor) {
+        p.p.y = floor
         p.v.y *= -0.35
         p.v.x *= 0.6
         p.v.z *= 0.6

@@ -34,12 +34,11 @@ export class Grenades {
   }
   async load() {
     if (this.world) return
-    const R = (this.engine = await (loading ??= import('@dimforge/rapier3d-deterministic-compat').then(
-      async ({ default: r }) => {
+    const R = (this.engine = await (loading ??=
+      import('@dimforge/rapier3d-deterministic-compat').then(async ({ default: r }) => {
         await r.init()
         return r
-      },
-    )))
+      })))
     if (this.world) return
     const w = (this.world = new R.World({ x: 0, y: -9.81, z: 0 }))
     w.timestep = MATCH.step
@@ -52,7 +51,10 @@ export class Grenades {
       ]),
     ]) {
       w.createCollider(
-        R.ColliderDesc.cuboid(a, b, c).setTranslation(x, y, z).setRestitution(0.35).setFriction(0.55),
+        R.ColliderDesc.cuboid(a, b, c)
+          .setTranslation(x, y, z)
+          .setRestitution(0.35)
+          .setFriction(0.55),
       )
     }
   }
@@ -82,6 +84,7 @@ export class Grenades {
       this.game.on.toast('Empty · choose another grenade')
       return
     }
+    sfx.pin()
     this.aim = true
     this.preview()
   }
@@ -107,6 +110,7 @@ export class Grenades {
     if (!this.aim) return
     this.aim = this.path.visible = false
     if (cancel || this.game.state !== 'play' || !this.world || !this.engine) return
+    sfx.toss()
     const R = this.engine,
       v = this.speed,
       p = this.start
@@ -134,7 +138,10 @@ export class Grenades {
     if (this.live.length) this.world!.step()
     for (let i = this.live.length - 1; i >= 0; i--) {
       const l = this.live[i]
-      l.mesh.position.copy(l.body.translation())
+      const next = l.body.translation()
+      if (l.mesh.position.y > next.y && l.body.linvel().y > 0.55)
+        sfx.bounce(this.game.panOf(l.mesh.position))
+      l.mesh.position.copy(next)
       if ((l.age += dt) < MATCH.grenadeFuse) continue
       this.world!.removeRigidBody(l.body)
       this.game.scene.remove(l.mesh)

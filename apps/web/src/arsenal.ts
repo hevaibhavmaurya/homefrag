@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Parts, stencil, steel, rubber, carbon, iron, brass } from './fabrication.ts'
 type Model = (typeof import('../../../packages/content/index.ts').GUNS)[number]['model']
 const khaki = 0x907c57,
-  nylon = 0x68644e,
+  nylon = 0x353d45,
   black = 0x101316
 const gloves = new Map<boolean, T.Group>()
 function hand(support: boolean) {
@@ -40,7 +40,8 @@ function hand(support: boolean) {
     const v = 1 - uv.getY(i),
       theta = uv.getX(i) * Math.PI * 2
     const fold = Math.sin(v * 56 + Math.sin(theta * 3 + v * 7) * 1.35)
-    const radius = 0.052 + 0.028 * v + (0.006 * fold + 0.003 * Math.sin(theta * 5 + v * 9)) * (1 - v)
+    const radius =
+      0.052 + 0.028 * v + (0.006 * fold + 0.003 * Math.sin(theta * 5 + v * 9)) * (1 - v)
     const point = wrist
       .clone()
       .lerp(elbow, v)
@@ -52,22 +53,37 @@ function hand(support: boolean) {
   }
   sleeve.setIndex(Array.from(sleeve.index!.array).reverse())
   sleeve.computeVertexNormals()
-  soft.add(sleeve, 0x464a3f)
+  soft.add(sleeve, 0x252f38)
   soft.cable(seam, 0.0017, 0x777563)
+  soft.finish(hand, true)
   for (let i = 0; i < 4; i++) {
     const y = -0.018 - i * 0.019,
       z = 0.006 + i * 0.004
     pad(
-      [
-        [0.038 * s, y, z],
-        [0.029 * s, y - 0.001, -0.022 + z],
-        [0.009 * s, y - 0.002, -0.03 + z],
-        [-0.018 * s, y - 0.002, -0.028 + z],
-        [-0.026 * s, y, -0.015 + z],
-      ],
-      0.0107,
+      !support && i === 0
+        ? [
+            [0.038, y, z],
+            [0.029, y + 0.01, -0.024],
+            [0.019, y + 0.016, -0.047],
+            [0.009, y + 0.015, -0.053],
+            [0, y + 0.014, -0.046],
+          ]
+        : [
+            [0.038 * s, y, z],
+            [0.029 * s, y - 0.001, -0.022 + z],
+            [0.009 * s, y - 0.002, -0.03 + z],
+            [-0.018 * s, y - 0.002, -0.028 + z],
+            [-0.026 * s, y, -0.015 + z],
+          ],
+      i === 3 ? 0.009 : 0.0104,
       i === 0 ? 0x4c4939 : nylon,
     )
+    const finger = new T.Group()
+    finger.name = 'digit' + i
+    finger.position.set(0.038 * s, y, z)
+    soft.finish(finger, true)
+    finger.children[0].position.copy(finger.position).negate()
+    hand.add(finger)
     hard.box(0.013, 0.014, 0.023, carbon, 0.047 * s, y, -0.004 + z, 0.005).rotation.z = 0.14 * s
     hard.box(0.007, 0.007, 0.015, iron, 0.053 * s, y, -0.004 + z, 0.002)
   }
@@ -81,10 +97,17 @@ function hand(support: boolean) {
     0.014,
     nylon,
   )
+  const thumb = new T.Group()
+  thumb.name = 'thumb'
+  thumb.position.set(0.035 * s, -0.049, 0.037)
+  soft.finish(thumb, true)
+  thumb.children[0].position.copy(thumb.position).negate()
+  hand.add(thumb)
   const padMesh = hard.box(0.017, 0.064, 0.051, carbon, 0.045 * s, -0.049, 0.033, 0.007)
   padMesh.rotation.x = 0.26
   for (let i = 0; i < 5; i++)
-    hard.box(0.005, 0.003, 0.037, iron, 0.055 * s, -0.035 - i * 0.008, 0.036, 0.001).rotation.y = 0.08
+    hard.box(0.005, 0.003, 0.037, iron, 0.055 * s, -0.035 - i * 0.008, 0.036, 0.001).rotation.y =
+      0.08
   hard.link([s * 0.05, -0.091, 0.076], [s * 0.061, -0.107, 0.098], 0.049, rubber, 0.052)
   hard.link([s * 0.055, -0.099, 0.088], [s * 0.058, -0.103, 0.094], 0.053, 0x747464)
   for (const t of [0.015, 0.039]) {
@@ -102,11 +125,22 @@ function optic(p: Parts, scope: boolean) {
   const y = 0.083
   if (scope) {
     const bore = (radius: number, length: number, color: number, z: number) => {
-      const shell = p.add(new T.CylinderGeometry(radius, radius, length, 36, 1, true), color, 0, y, z)
+      const shell = p.add(
+        new T.CylinderGeometry(radius, radius, length, 36, 1, true),
+        color,
+        0,
+        y,
+        z,
+      )
       shell.rotation.x = Math.PI / 2
       for (const side of [-1, 1])
-        p.add(new T.RingGeometry(0.019, radius, 36), color, 0, y, z + (side * length) / 2).rotation.y =
-          side < 0 ? Math.PI : 0
+        p.add(
+          new T.RingGeometry(0.019, radius, 36),
+          color,
+          0,
+          y,
+          z + (side * length) / 2,
+        ).rotation.y = side < 0 ? Math.PI : 0
     }
     bore(0.023, 0.28, carbon, -0.02)
     for (const end of [-0.16, 0.106]) {
@@ -149,6 +183,7 @@ export function makeGun(id: Model) {
   const finish = sniper ? 0x73775b : ak ? 0x7d4c30 : smg ? carbon : pump ? 0x77543a : khaki
   const grip = hand(false),
     support = hand(true)
+  grip.name = 'triggerHand'
   grip.position.set(0, -0.026, 0.029)
   support.position.set(0, pistol ? -0.045 : -0.022, pistol ? 0.002 : smg ? -0.177 : -0.246)
   if (!pistol) {
@@ -210,7 +245,8 @@ export function makeGun(id: Model) {
           p.box(0.004, 0.009, 0.017, black, 0.024 * s, 0.013, -0.167 - i * 0.025, 0.002)
           p.box(0.004, 0.006, 0.017, carbon, 0.024 * s, -0.003, -0.167 - i * 0.025, 0.001)
         }
-        p.box(0.006, 0.025, 0.021, iron, s * 0.024, 0.045, -end + 0.014, 0.002).rotation.z = s * 0.33
+        p.box(0.006, 0.025, 0.021, iron, s * 0.024, 0.045, -end + 0.014, 0.002).rotation.z =
+          s * 0.33
       }
       p.box(0.004, 0.028, 0.006, rubber, 0, 0.048, -end + 0.014)
       mag.box(0.036, 0.147, 0.077, ak ? iron : carbon, 0, -0.103, -0.104, 0.006).rotation.x = ak
@@ -304,52 +340,81 @@ export function makeGun(id: Model) {
   }
 }
 
-type Rig = { model: Model; ammo: number; slide: T.Object3D; magazine: T.Object3D; support: T.Object3D }
+type Rig = {
+  model: Model
+  ammo: number
+  slide: T.Object3D
+  magazine: T.Object3D
+  grip: T.Object3D
+  support: T.Object3D
+}
 export function articulate(g: Rig, elapsed: number, fraction: number) {
-  const rl = Math.sin(fraction * Math.PI)
-  const out =
-    T.MathUtils.smoothstep(fraction, 0.13, 0.44) * (1 - T.MathUtils.smoothstep(fraction, 0.55, 0.77))
-  g.magazine.position.set(-out * 0.052, -out * 0.205, out * 0.052)
-  g.magazine.rotation.z = out * 0.15
-  g.support.position.y = (g.model === 'sidekick' ? -0.045 : -0.022) - out * 0.18
-  g.support.position.z = T.MathUtils.lerp(
-    g.model === 'sidekick' ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246,
-    -0.086,
-    rl,
-  )
-  g.support.rotation.x = -0.18 + rl * 0.75
+  const smooth = T.MathUtils.smoothstep
   const pump = g.model === 'haymaker',
-    bolt = g.model === 'scope'
+    bolt = g.model === 'scope',
+    pistol = g.model === 'sidekick'
+  const trigger = g.grip.getObjectByName('digit0')
+  if (trigger) {
+    const press = Math.max(0, 1 - elapsed / 0.135)
+    trigger.rotation.y = -0.35 + press * 0.31 - 0.43 * Math.sin(Math.PI * fraction)
+    trigger.rotation.x = 0.16
+  }
+  const empty = g.ammo === 0
+  const reach = smooth(fraction, 0.01, 0.2) * (1 - smooth(fraction, 0.76, 0.97))
+  const release = smooth(fraction, 0.02, 0.1) * (1 - smooth(fraction, 0.14, 0.21))
+  const returnGrip = smooth(fraction, 0.74, 0.81) * (1 - smooth(fraction, 0.88, 0.98))
+  const open = release + returnGrip
+  for (const digit of g.support.children) {
+    if (digit.name.startsWith('digit')) {
+      const i = Number(digit.name[5])
+      digit.rotation.y = open * (0.74 - i * 0.07) + reach * 0.09
+      digit.rotation.x = open * (i - 1.5) * 0.09
+    } else if (digit.name === 'thumb') digit.rotation.y = -open * 0.48
+  }
+  // A retained magazine follows the palm. An empty one falls clear before
+  // the support hand brings the replacement up from below the frame.
+  const seat = smooth(fraction, 0.49, 0.73)
+  const pull = smooth(fraction, 0.21, 0.46)
+  const drop = empty && fraction < 0.48
+  const out = drop
+    ? Math.min(1, Math.pow(Math.max(0, fraction - 0.1) / 0.29, 2))
+    : pull * (1 - seat)
+  const handOut = empty ? smooth(fraction, 0.13, 0.43) * (1 - seat) : out
+  const tap = Math.sin(Math.PI * smooth(fraction, 0.71, 0.79)) * 0.006
+  const mag = g.magazine,
+    hand = g.support
+  mag.visible = !pump && !(drop && out >= 1)
+  mag.position.set(-0.065 * out * out, -0.31 * out + tap, (pistol ? 0.09 : 0.038) * out)
+  mag.rotation.set(out * (g.model === 'rifle' ? -0.32 : 0.12), 0, out * (drop ? 0.55 : 0.15))
   const cycle =
     pump || bolt
       ? Math.sin(Math.PI * T.MathUtils.clamp((elapsed - 0.18) / (bolt ? 0.48 : 0.32), 0, 1))
       : Math.sin(Math.PI * Math.min(1, elapsed / 0.1))
+  const base = pistol ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246
+  hand.position.set(
+    -0.065 * handOut * handOut - 0.013 * reach - 0.046 * open,
+    T.MathUtils.lerp(pistol ? -0.045 : -0.022, pistol ? -0.108 : -0.09, reach) -
+      handOut * 0.31 +
+      tap,
+    T.MathUtils.lerp(base, pistol ? 0.036 : -0.105, reach) + handOut * (pistol ? 0.09 : 0.038),
+  )
+  hand.rotation.set(-0.18 + reach * 0.28, open * 0.3, -0.12 + reach * 0.18 + handOut * 0.15)
   if (pump) {
-    g.magazine.visible = fraction > 0.1 && fraction < 0.94
-    const insert = T.MathUtils.smoothstep(fraction, 0.22, 0.91)
-    g.magazine.position.set(-0.042 * (1 - insert), -0.1 * (1 - insert), 0.05 - 0.085 * insert)
-    g.support.position.z += cycle * 0.075
-    g.support.position.y = -0.022 - rl * 0.05
-  }
-  if (bolt) g.slide.rotation.z = cycle * -0.45
-  const lock = g.model === 'sidekick' && g.ammo === 0 && fraction < 0.82
-  g.slide.position.z = lock ? 0.033 : cycle * (bolt ? 0.078 : pump ? 0.075 : 0.03)
-  if (!pump && fraction > 0.78)
-    g.slide.position.z += 0.028 * Math.sin(((fraction - 0.78) / 0.22) * Math.PI)
-  if (!pump) g.magazine.rotation.x = out * (g.model === 'rifle' ? -0.32 : 0.12)
-
-  const reach =
-    T.MathUtils.smoothstep(fraction, 0.015, 0.18) * (1 - T.MathUtils.smoothstep(fraction, 0.77, 0.95))
-  g.support.position.x = -0.052 * out - 0.008 * reach
-  if (!pump) {
-    const pistol = g.model === 'sidekick'
-    g.support.position.z = T.MathUtils.lerp(
-      pistol ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246,
-      (pistol ? 0.024 : -0.104) + out * 0.052,
-      reach,
+    const insert = smooth(fraction, 0.18, 0.82)
+    mag.visible = fraction > 0.1 && fraction < 0.84
+    mag.rotation.set(0, 0, 0)
+    mag.position.set(-0.042 * (1 - insert), -0.1 * (1 - insert), 0.06 - 0.085 * insert)
+    hand.position.set(
+      mag.position.x * reach,
+      T.MathUtils.lerp(-0.022, mag.position.y - 0.026, reach),
+      T.MathUtils.lerp(base, mag.position.z - 0.082, reach) + cycle * 0.075,
     )
-    g.support.position.y = T.MathUtils.lerp(pistol ? -0.045 : -0.022, -0.094 - out * 0.205, reach)
-    g.support.rotation.x = -0.18 + reach * 0.47
-    g.support.rotation.z = -0.12 + reach * 0.22
   }
+  if (bolt) g.slide.rotation.z = -0.45 * cycle
+  const rack =
+    empty && !pump && !pistol ? 0.033 * Math.sin(Math.PI * smooth(fraction, 0.76, 0.95)) : 0
+  g.slide.position.z =
+    pistol && empty
+      ? 0.033 * (1 - smooth(fraction, 0.78, 0.84))
+      : cycle * (bolt ? 0.078 : pump ? 0.075 : 0.03) + rack
 }

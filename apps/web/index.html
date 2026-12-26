@@ -58,16 +58,21 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 </style>
 <dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are required for solo play. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
 <main id="menu"  class="screen">
-  <div id="unit"><i></i> HF &nbsp; / &nbsp; DRONE INTERCEPT</div>
-  <div id="serial">02 &nbsp; / &nbsp; STRIKER</div>
-  <h1>Homefrag</h1>
-  <p>Your room is the arena. Enable camera and motion, then turn your phone to track drones.</p>
-  <div id="best"></div><button id="career" class="plain">Career</button>
-
-  <button id="browse">Armoury</button><button id="inspect" style="position:fixed;top:calc(14px + var(--t));right:18px;background:#25191399;padding:8px 12px;border-radius:7px;font-size:13px">Phone check</button><div class="camActions"><button id="start" class="main">Play in my room</button><button id="cameraRange" class="main">Camera range</button></div>
-  <div id="cameraError" role="alert" hidden></div>
-  <div class="row"><button hidden id="practice" class="plain">Solo arena</button><button class="plain" hidden id="range">Arena range</button><button class="plain" id="lab">Squads / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
-  <small>Adults only · Private indoor spaces · Flashing lights<br>Turn your phone to aim · Tap Aim for sights · Hold Fire to shoot.</small>
+<nav><h1><i></i>Homefrag</h1><button id="browse">Armoury</button><button id="career">Career</button><button class="plain" id="lab">Squads</button><button id="inspect">Phone check</button><button id="options">Settings</button></nav>
+<button id="loadout"><span id="type"></span><strong id="weaponName"></strong><span id="weaponInfo"></span></button>
+<div id="best"></div>
+<button id="rankCard" aria-label="View career progress">
+<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="enamel" x2="0" y2="1"><stop stop-color="#a1f3ff"/><stop offset="1" stop-color="#3672b4"/></linearGradient></defs>
+<path d="M60 5 107 30V79L60 112 13 79V30Z" stroke="url(#enamel)" stroke-width="3" fill="#102642"/>
+<path d="M60 11 100 34V75L60 104 20 75V34Z" fill="#244971"/>
+<path fill="#102642" d="M60 11v93l40-29V34Z"/>
+<path d="m4 31 45 19 11 18 11-18 45-19-18 27-24 9-14 25-14-25-24-9Z" fill="url(#enamel)" stroke="#071528" stroke-width="3"/>
+<path fill="#bafb52" d="m60 26 9 13-9 15-9-15Z"/>
+</svg><strong id="rankText"></strong><progress max="500" id="progress"></progress></button>
+<div id="cameraError" role="alert" hidden></div>
+<footer><div class="row"><button hidden id="practice">Solo arena</button><button hidden id="range">Arena range</button><button id="install" hidden>Install</button></div>
+<small>Adults only · Private indoor space · Flashing lights<br>Clear the area before playing. Hold Aim for sights.</small>
+<button id="cameraRange">Range</button><button id="start">Stationary waves</button><button id="roomPlay" hidden>Room play &nbsp; ↗</button></footer>
 </main>
 
 <style>
@@ -116,7 +121,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
   <div id="banner"><div class="big" id="b-title"></div><div id="b-sub"></div></div>
   <div id="hp"><span class="big" id="health">100</span><div class="bar"><i id="hbar"></i></div></div>
   <div id="belt"><button id="cycle">Frag ›</button><button id="throw">Throw</button></div><div id="fps"></div><div id="guns"></div>
-  <div id="right"><div class="big" id="ammo"></div><button id="aim">Aim</button><button id="reload">Reload</button><span></span><button id="fire"><span>Fire</span></button></div>
+  <div id="right"><div class="big" id="ammo"></div><div id="rounds"><i></i></div><button id="aim">Aim</button><button id="reload">Reload</button><span></span><button id="fire"><span>Fire</span></button></div>
 </section>
 
 <style>
@@ -127,7 +132,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
 #over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
 </style>
-<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><small id="motionHelp">Turn your phone to aim. Tap Aim to use the sights.</small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reticleSetting" class="plain"></button><button id="haptic" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
+<section id="paused" class="screen"><h2 id="pauseTitle">Paused</h2><button hidden id="closeOptions" class="main">Back</button><small id="session"></small><button id="resume" class="main">Keep playing</button><small id="motionHelp">Turn your phone to aim. Hold Aim to use the sights.</small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reticleSetting" class="plain"></button><button id="flick" class="plain"></button><button id="haptic" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
 <section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
 <section id="over" class="screen"><h2 id="o-title">You went down</h2>
   <small id="xpEarned"></small><dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
@@ -153,9 +158,9 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 #box:after{background:#fff0ac;transform:translateY(-29px) translateZ(-29px) rotateX(90deg)}
 #overlay{position:fixed;bottom:10%;left:5%;background:#211c19cc;padding:12px;border-radius:8px}
 </style>
-<dialog id="panel"><h2 id="title">Squads / AR</h2><div id="preview"><div id="box"></div></div>
+<dialog id="panel"><h2 id="title">Squads / AR</h2><div id="preview" hidden><div id="box"></div></div>
 <div id="controls"></div></dialog>
-<div id="overlay" hidden><i id="reticle"></i><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button><button id="mark" class="plain">Mark</button><button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
+<div id="overlay" hidden><button id="pauseAR" hidden aria-label="Pause or resume">Ⅱ</button><i id="reticle"></i><strong hidden id="roomResult"></strong><button hidden id="undoAR" aria-label="Undo cover mark">↶</button><button hidden id="wallAR">Mark cover</button><span hidden id="guideAR"></span><span hidden id="bearing">▲</span><i id="hitAR"></i><button hidden id="cycleAR" aria-label="Change grenade">↻</button><button id="fragAR" hidden></button><span id="magLabel" hidden></span><span id="noticeAR" hidden></span><div id="meters" hidden><b></b><b></b></div><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button><button id="mark" class="plain">Mark</button><button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
 <style>
 #guns{display:grid;grid-template-columns:repeat(3,auto);gap:4px}
 #guns button{padding:0 7px;font-size:12px;min-height:40px;text-align:center;border-radius:7px}

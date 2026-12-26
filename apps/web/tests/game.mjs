@@ -200,3 +200,106 @@ test('shotgun reloads one shell at a time and can interrupt without gaining ammo
   d.tick(3500)
   assert.deepEqual([p.ammo, p.spare, p.reload], [2, 11, 0])
 })
+
+test('Room magazines conserve ammunition and rescue only a completely empty weapon', () => {
+  const w = new AnchoredWaves(0, true)
+  const capacity = w.gun.mag
+  w.shoot(false)
+  w.load()
+  w.tick(3, false)
+  assert.equal(w.ammo + w.reserve, 3 * capacity - 1)
+  assert.ok(w.collect())
+  assert.equal(w.reserve, 3 * capacity - 1)
+  w.reserve = w.ammo = 0
+  assert.equal(w.load(), false)
+  w.tick(9, false)
+  assert.equal(w.ammo, 0)
+  w.tick(1, false)
+  w.tick(3, false)
+  assert.equal(w.ammo, capacity)
+  assert.equal(w.reserve, 0)
+})
+
+import { Throw, blastDamage } from '../../../packages/sim/throw.ts'
+test('cover stops shots and rebounds live and preview throws identically', () => {
+  const map = new Surfaces(),
+    eye = { x: 0, y: 1.5, z: 0 },
+    dir = { x: 0, y: 0, z: -1 }
+  assert.equal(map.addWall({ x: -1, y: 0, z: -1 }, { x: 1, y: 0, z: -1 }), true)
+  assert.ok(map.blocked(eye, { x: 0, y: 1, z: -3 }, 0))
+  assert.ok(!map.blocked(eye, { x: 4, y: 1, z: -3 }, 0))
+  const sim = new Throw(),
+    preview = new Throw()
+  for (const t of [sim, preview]) t.launch(eye, dir, 0)
+  assert.equal(sim.steps, 114)
+  let bounce = false
+  while (sim.steps) {
+    sim.step(map)
+    preview.step(map)
+    assert.deepEqual(sim.p, preview.p)
+    assert.ok(sim.p.z > -1)
+    if (sim.v.z > 0) bounce = true
+  }
+  assert.ok(bounce)
+  assert.ok(sim.p.y >= 0.055)
+  assert.equal(blastDamage(2.5), 0)
+  assert.equal(blastDamage(0), 300)
+  map.clear()
+  assert.ok(!map.blocked(eye, { x: 0, y: 1, z: -3 }, 0))
+})
+test('mismatched floor marks require a new calibration', () => {
+  const m = new Duel()
+  m.ready(0, 'room', 0, 0, 1.5)
+  m.ready(1, 'room', 0, 0, 0.8)
+  assert.ok(m.players[1].mismatch)
+  assert.equal(m.phase, 'lobby')
+  m.ready(1, 'room', 0, 0, 1.54)
+  assert.equal(m.phase, 'fight')
+})
+test('server limits frags, checks fresh poses, scores once and restocks next round', () => {
+  const m = duel('room')
+  const [a, b] = m.players
+  a.pose = { p: [0, 1.5, 0], dir: [0, 0, -1], at: 100 }
+  m.frag(0, 2100)
+  assert.equal(a.frags, 1)
+  a.pose.at = 2100
+  m.frag(0, 2100)
+  m.frag(0, 2150)
+  assert.equal(m.projectiles.length, 1)
+  const path = new Throw()
+  path.launch({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 0, z: -1 }, 0)
+  while (path.steps) path.step()
+  b.pose = { p: [0, 1.5, path.p.z], dir: [0, 0, 1], at: 3900 }
+  b.hp = 250
+  m.tick(3999)
+  assert.equal(b.hp, 250)
+  m.tick(4000)
+  assert.equal(b.hp, 0)
+  assert.equal(a.wins, 1)
+  assert.equal(m.phase, 'break')
+  m.tick(6500)
+  assert.equal(a.frags, 1)
+  assert.equal(a.wins, 1)
+  assert.equal(m.projectiles.length, 0)
+})
+import { cameraZone } from '../../../packages/tracking/identity.ts'
+test('camera duel scores one clear rival only and rejects late detections', () => {
+  const body = []
+  for (const [i, x, y] of [
+    [11, 0.43, 0.4],
+    [12, 0.57, 0.4],
+    [23, 0.45, 0.68],
+    [24, 0.55, 0.68],
+  ])
+    body[i] = { x, y, visibility: 0.95 }
+  assert.equal(cameraZone([body], 2), 'chest')
+  assert.equal(cameraZone([body, body], 2), 'miss')
+  assert.equal(cameraZone([], 2), 'miss')
+  const m = duel('camera', 0)
+  assert.equal(m.fire(0, 2100, { ...hit, age: 450 }), 0)
+  assert.equal(m.fire(0, 2500, hit), 40)
+  assert.equal(m.players[1].hp, 460)
+  const teams = new Duel('teams4')
+  teams.ready(0, 'camera', 1, 0)
+  assert.equal(teams.players[0].ready, null)
+})

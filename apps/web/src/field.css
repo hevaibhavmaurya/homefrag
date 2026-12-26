@@ -1,0 +1,691 @@
+:root {
+  --signal: #bafb52;
+  --ivory: #f4faff;
+  --yellow: var(--signal);
+  --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+body[data-screen='menu'] {
+  background: radial-gradient(ellipse at 45% 46%, #617d9a 0, #234667 39%, #101f38 75%, #070d1d);
+}
+body[data-screen='menu']:before {
+  opacity: 1;
+  background:
+    linear-gradient(180deg, #03091ece, transparent 24% 65%, #040b1cef),
+    linear-gradient(
+      122deg,
+      transparent 31%,
+      #5de3ff10 31% 54%,
+      transparent 54% 55%,
+      #91dfff16 55% 57%,
+      transparent 57%
+    ),
+    repeating-linear-gradient(122deg, transparent 0 7px, #9ecfff0a 7px 8px);
+}
+#menu {
+  padding: 0;
+  background: none;
+  color: white;
+  --edge: max(4vw, var(--l), var(--r));
+}
+#menu > * {
+  max-width: none;
+}
+#menu nav,
+#menu footer {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 2.4vw;
+}
+#menu nav {
+  top: var(--t);
+  height: 15vh;
+  border-bottom: 1px solid #bcdfff42;
+}
+#menu nav h1 {
+  display: flex;
+  align-items: center;
+  margin: 0 auto 0 0;
+  text-transform: uppercase;
+  font: italic 800 min(4vw, 7vh)/1 'Saira Condensed';
+  letter-spacing: -0.02em;
+}
+#menu h1 i {
+  width: 0.24em;
+  height: 0.75em;
+  background: var(--signal);
+  box-shadow:
+    0.34em 0 var(--signal),
+    0.68em 0 var(--signal);
+  transform: skew(-18deg);
+  margin-right: 1em;
+}
+#menu nav button,
+#menu footer button,
+#menu #career,
+#menu #inspect {
+  position: static;
+  flex: none;
+  background: transparent !important;
+  border: 0;
+  padding: 0;
+  color: #d4e7ff;
+  font: 800 clamp(13px, 3.5vh, 24px) 'Saira Condensed';
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  min-height: 40px;
+}
+#menu nav button:hover,
+#menu nav button:active {
+  color: var(--signal);
+}
+#menu #loadout {
+  position: absolute;
+  left: var(--edge);
+  top: 21%;
+  text-align: left;
+  text-transform: uppercase;
+}
+#loadout span,
+#best {
+  display: block;
+  color: #98ecff;
+  white-space: pre;
+  font: 600 clamp(10px, 2.2vh, 15px) Saira;
+  letter-spacing: 0.15em;
+}
+#loadout strong {
+  display: block;
+  font: italic 800 min(6.5vw, 11vh)/1.15 'Saira Condensed';
+  max-width: 26vw;
+  margin: 1vh 0;
+}
+#menu #best {
+  position: absolute;
+  right: var(--edge);
+  top: 21%;
+  color: var(--signal);
+  letter-spacing: 0.04em;
+}
+#menu footer {
+  bottom: calc(4vh + var(--b));
+  gap: 1vw;
+}
+#menu footer button {
+  background: #263e5c !important;
+  clip-path: var(--cut);
+  min-height: 14vh;
+  padding: 0 2vw;
+  letter-spacing: 0.03em;
+}
+#menu footer #roomPlay,
+#menu footer #start:has(+ [hidden]),
+body .main {
+  background: var(--signal) !important;
+  color: #102119;
+  font-style: italic;
+  clip-path: var(--cut);
+}
+#menu footer #roomPlay {
+  font-size: 5vh;
+  min-width: 25vw;
+}
+#menu footer small {
+  margin: 0 auto 0 0;
+  color: #c1d3e6;
+  font-size: clamp(9px, 2.35vh, 15px);
+  line-height: 1.45;
+}
+#menu footer .row {
+  position: absolute;
+  bottom: 18vh;
+  margin: 0;
+  width: auto;
+}
+#menu footer .row button {
+  min-height: 36px;
+  font-size: 13px;
+}
+#menu #cameraError {
+  position: absolute;
+  left: var(--edge);
+  bottom: 24vh;
+  max-width: 65vw;
+  background: #09162bfa;
+  border-left: 3px solid var(--signal);
+}
+body #paused,
+body #over,
+body #upgrade,
+body dialog,
+body #profile {
+  background: linear-gradient(125deg, #0b1730fa, #1b3959fa);
+  color: white;
+  border-radius: 0;
+}
+body #paused,
+body #over,
+body #upgrade {
+  justify-content: safe center;
+}
+body #paused .plain,
+body dialog button,
+body #mods button,
+body #armoury nav button,
+body #changer button,
+body #upgrades button {
+  background: #254364;
+  color: #edfbff;
+  border-radius: 0;
+  clip-path: var(--cut);
+  padding: 8px 16px;
+}
+#armoury #category,
+#armoury #mods button,
+#over dl div:first-child dd {
+  color: var(--signal);
+}
+#hud #tl {
+  left: calc(68px + var(--l));
+  top: 2vh;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+}
+#tl #score,
+#hud #health,
+#hud #ammo {
+  font-size: clamp(16px, 4vh, 28px);
+}
+#tl #gyro {
+  display: inline;
+  margin: 0 0 0 8px;
+  background: #101a2866;
+  color: #fff;
+  border: 0;
+}
+#hud #pause {
+  top: 3vh;
+  left: calc(16px + var(--l));
+  right: auto;
+  border: 2px solid #fffd;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  background: #06102444;
+}
+#hud #belt {
+  right: calc(8vw + var(--r));
+  top: 3vh;
+}
+#hud #hp,
+#hud #ammo,
+#meters b {
+  position: absolute;
+  top: 20vh;
+  background: none;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  width: auto;
+}
+#hud #hp,
+#meters b:first-child {
+  left: calc(3vw + var(--l));
+}
+#hud #ammo,
+#meters b:last-child {
+  right: calc(3vw + var(--r));
+}
+#hud #rounds {
+  position: absolute;
+  right: calc(4vw + var(--r));
+  top: calc(21vh + clamp(16px, 4vh, 28px));
+}
+#hud #hp .bar,
+#hud #rounds,
+#meters b:after {
+  content: '';
+  display: block;
+  background: #10172666;
+  width: 1.8vh;
+  height: 33vh;
+  margin: 1vh auto 0;
+  box-shadow: 0 0 3px #0006;
+}
+#hud #hbar,
+#rounds i {
+  display: block;
+  transform-origin: bottom;
+  background: white;
+  height: 100%;
+}
+#rounds i {
+  transform: scaleY(var(--fill));
+}
+#rounds.low i {
+  background: #ff7147;
+}
+#rounds,
+#meters b:last-child:after {
+  mask: repeating-linear-gradient(
+    to top,
+    #000 0 calc(100% / var(--count) - 1px),
+    transparent 0 calc(100% / var(--count))
+  );
+}
+#meters b {
+  font: 800 4vh 'Saira Condensed';
+  text-shadow: 0 1px 4px #000;
+}
+#meters b:after {
+  background: linear-gradient(to top, white calc(100% * var(--fill)), #09122466 0);
+}
+#hud #guns button {
+  background: #07122177;
+  border: 0;
+  color: white;
+  min-height: 32px;
+}
+#hud #guns .lit {
+  box-shadow: inset 0 -3px var(--signal);
+}
+#hud #right :is(#aim, #fire),
+#overlay :is(#aimAR, #shift) {
+  background: #07122130 !important;
+  border: 2px solid #fffd !important;
+  font: italic 800 4vh 'Saira Condensed';
+  text-transform: uppercase;
+}
+#hud #fire span {
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+}
+#hud #right button.down,
+#overlay button:active {
+  background: #bafb5266 !important;
+  color: white;
+}
+#hud #right #reload,
+#overlay #reloadAR {
+  bottom: calc(10vh + clamp(66px, 21vh, 104px) + var(--lift, 0vh) + var(--b));
+  right: calc(6vw + var(--r) + clamp(33px, 10.5vh, 50px) - 23px);
+  width: 46px;
+  height: 46px;
+  border: 2px solid white;
+  background: #09142640;
+  font-size: 11px;
+}
+.mirror #hud #right #reload,
+.mirror #overlay #reloadAR {
+  right: auto;
+  left: calc(6vw + var(--l) + clamp(33px, 10.5vh, 50px) - 23px);
+}
+#overlay #mark {
+  background: #162841bf;
+  color: var(--signal);
+  font-weight: 600;
+}
+#overlay #hint {
+  background: transparent;
+  text-shadow: 0 1px 4px #000;
+}
+@media (max-height: 500px) {
+  #hud #guns button {
+    font-size: 10px;
+    padding: 0 4px;
+  }
+  #menu footer small {
+    max-width: 32vw;
+  }
+}
+body #menu nav,
+body #menu footer {
+  max-width: none;
+  width: auto;
+}
+#menu nav #career {
+  position: static;
+  background: transparent;
+  border: 0;
+  font: 800 clamp(13px, 3.5vh, 24px) 'Saira Condensed';
+  color: #d4e7ff;
+}
+#menu nav .plain {
+  border: none;
+}
+#menu nav #lab {
+  flex: 0 0 auto;
+}
+#menu nav h1 {
+  flex: 1;
+}
+#menu #cameraRange {
+  box-shadow: none;
+}
+#menu #loadout {
+  top: 20%;
+}
+#panel {
+  width: min(90vw, 780px);
+  padding: 4vh 4vw;
+}
+#panel .seats {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+#panel .seats div {
+  flex: 1;
+  background: #223959;
+  border-top: 3px solid #70ddfb;
+  min-height: 74px;
+  padding: 10px;
+}
+#panel .seats div:nth-child(odd) {
+  border-color: #ffc784;
+}
+#panel #status,
+#panel .seats button {
+  color: var(--signal);
+}
+#panel select,
+#panel input {
+  background: #0b182c;
+  border: 1px solid #415773;
+  color: white;
+}
+#panel #preview[hidden] {
+  display: none;
+}
+#panel button:disabled {
+  opacity: 0.45;
+}
+#hud #banner .big {
+  font-size: 10vh;
+}
+#hud #banner {
+  top: 18%;
+}
+#hud #boss {
+  top: 17vh;
+  width: 32vw;
+}
+#hud #cross:before {
+  inset: 13px;
+  border-width: 1px;
+}
+#menu #weaponName {
+  font-size: min(5vw, 9vh);
+}
+#overlay #pauseAR {
+  position: absolute;
+  left: 3vw;
+  top: 4vh;
+  min-width: 44px;
+  height: 44px;
+  border: 2px solid white;
+  border-radius: 28px;
+  background: #10203777;
+}
+#overlay[data-mode='drone'] #hint {
+  left: 16vw;
+  right: 16vw;
+  pointer-events: none;
+}
+#overlay.resting {
+  background: #051427bd;
+}
+#overlay.resting :is(#mark, #aimAR, #reloadAR, #shift, #meters, #hint, #reticle) {
+  display: none;
+}
+#overlay.resting #pauseAR {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  background: var(--signal);
+  border: 0;
+  color: #102119;
+  min-width: 25vw;
+}
+#overlay #fragAR {
+  position: absolute;
+  left: calc(6vw + var(--l) + var(--reach) / 2 - 25px);
+  bottom: calc(var(--level) + var(--reach) + 10px);
+  width: 50px;
+  height: 50px;
+  border: 2px solid #fffd;
+  border-radius: 50%;
+  font-size: 11px;
+  background: #10203077;
+  padding: 0;
+}
+.mirror #overlay #fragAR {
+  right: calc(6vw + var(--r) + var(--reach) / 2 - 25px);
+  left: auto;
+}
+#fragAR:disabled {
+  opacity: 0.42;
+}
+#magLabel,
+#noticeAR {
+  position: absolute;
+  pointer-events: none;
+  background: #091535ba;
+  padding: 4px 10px;
+  font: italic 800 14px 'Saira Condensed';
+  color: var(--signal);
+  border-left: 2px solid;
+}
+#magLabel {
+  translate: -50% -145%;
+  color: #b3f9ff;
+}
+#noticeAR {
+  top: 27vh;
+  left: 50%;
+  translate: -50% 0;
+}
+#overlay.resting :is(#magLabel, #noticeAR, #fragAR) {
+  display: none;
+}
+body:has(#overlay:not([hidden])) :is(#menu, #view) {
+  visibility: hidden;
+}
+#overlay #hint {
+  font: 600 clamp(11px, 3vh, 16px) Saira;
+}
+#overlay #mark {
+  font-size: 13px;
+  min-height: 40px;
+}
+#overlay #fragAR {
+  font-size: 12px;
+}
+#overlay #magLabel {
+  font-style: normal;
+}
+#menu #loadout span {
+  white-space: pre;
+}
+#roomResult {
+  position: absolute;
+  top: 35%;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90vw;
+  background: #0d213eee;
+  padding: 5vh 6vw;
+  color: var(--signal);
+  font: italic 800 5vh 'Saira Condensed';
+  text-transform: uppercase;
+  clip-path: var(--cut);
+}
+.options #paused :is(#session, #resume, #centre, #quit) {
+  display: none;
+}
+body[data-screen='pause'] #paused {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: safe center;
+  padding-inline: 10vw;
+  gap: 6px 12px;
+}
+#paused > * {
+  width: 100%;
+  max-width: none;
+}
+#paused #pauseTitle {
+  font-size: 8vh;
+}
+#paused .plain,
+#paused label {
+  font-size: clamp(12px, 3.4vh, 17px);
+}
+#paused :is(#session, #motionHelp) {
+  font-size: 12px;
+}
+#paused .main {
+  min-height: 41px;
+}
+#paused label input {
+  max-width: 44%;
+}
+#overlay.resting #roomResult,
+.cleanSight #overlay[data-mode='drone'] #reticle {
+  display: none;
+}
+@media (max-width: 740px) {
+  #menu nav {
+    gap: 1.5vw;
+  }
+  #menu nav button,
+  #menu nav #career,
+  #menu nav #inspect {
+    font-size: 12px;
+  }
+}
+#menu #rankCard {
+  position: absolute;
+  right: 6vw;
+  top: 32%;
+  display: grid;
+  justify-items: center;
+  gap: 1vh;
+}
+#rankCard svg {
+  height: 22vh;
+  filter: drop-shadow(0 6px 8px #040c2066);
+}
+#rankText {
+  font: italic 800 4.5vh/1 'Saira Condensed';
+  text-transform: uppercase;
+}
+#rankCard progress {
+  width: 20vh;
+  height: 5px;
+  border: none;
+  appearance: none;
+  accent-color: var(--signal);
+}
+#rankCard progress::-webkit-progress-bar {
+  background: #ffffff38;
+}
+#rankCard progress::-webkit-progress-value {
+  background: var(--signal);
+}
+#overlay #wallAR {
+  background: #101c3599;
+  color: white;
+  font-size: 12px;
+  height: 40px;
+}
+#guideAR,
+#bearing,
+#hitAR {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  text-shadow: 0 2px 4px #000;
+}
+#bearing {
+  color: #ff6347;
+  font-size: 22px;
+}
+#guideAR {
+  top: 73%;
+  font-size: 14px;
+}
+#hitAR {
+  opacity: 0;
+  width: 32px;
+  height: 32px;
+  background:
+    linear-gradient(45deg, transparent 47%, white 48% 52%, transparent 53%),
+    linear-gradient(-45deg, transparent 47%, white 48% 52%, transparent 53%);
+  mask: radial-gradient(circle, transparent 30%, #000 33%);
+}
+#overlay.resting :is(#wallAR, #guideAR, #bearing) {
+  display: none;
+}
+#overlay #cycleAR {
+  position: absolute;
+  left: calc(6vw + var(--l) + var(--reach) / 2 + 31px);
+  bottom: calc(var(--level) + var(--reach) + 15px);
+  width: 41px;
+  height: 41px;
+  background: #142a4280;
+  border: 1px solid white;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.mirror #overlay #cycleAR {
+  left: auto;
+  right: calc(6vw + var(--r) + var(--reach) / 2 + 31px);
+}
+#overlay.resting #cycleAR {
+  display: none;
+}
+#overlay #undoAR {
+  background: #162841bf;
+  color: white;
+  font-size: 20px;
+  min-height: 40px;
+}
+#overlay.resting #undoAR {
+  display: none;
+}
+#guideAR {
+  padding: 4px 9px;
+  background: #0a17269c;
+}
+#panel #cameraReady {
+  background: var(--signal);
+  color: #102119;
+  margin: 0 9px;
+  font-weight: 800;
+}
+#panel #duel {
+  background: #294560;
+  color: white;
+}
+#panel .seats div {
+  min-height: 44px;
+}
+#panel h2 {
+  font-size: clamp(22px, 7vh, 34px);
+}
+#panel .seats {
+  margin: 7px 0;
+}
+#overlay[data-mode='camera'] #hint {
+  font-size: clamp(14px, 4vh, 20px);
+  background: #121e3399;
+}

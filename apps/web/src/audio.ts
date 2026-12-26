@@ -51,7 +51,16 @@ function sample(key: Clip, speed = 1, volume = 0.78, delay = 0, pan = 0) {
   src.start(ctx.currentTime + delay)
   return true
 }
-export function reportShot(model: string) {
+export function reportShot(model: string, physical = false) {
+  const weight = model === 'scope' || model === 'haymaker' ? 1 : 0.58
+  tone('sine', 150, 42, 0.16, 0.26 * weight)
+  noise(1850, 0.7, 0.22, 0.1 * weight, { at: 0.048, to: 260, pan: -0.3 })
+  if (!physical) {
+    // Spent casing taps a hard surface, then settles.
+    const landing = (model === 'scope' || model === 'haymaker' ? 0.69 : 0.39) + Math.random() * 0.09
+    tone('sine', 3820, 3680, 0.086, 0.043, { at: landing, pan: 0.74 })
+    tone('sine', 2950, 2870, 0.066, 0.024, { at: landing + 0.082, pan: 0.83 })
+  }
   if (model === 'scope') {
     if (!sample('long')) sfx.haymaker()
   } else if (model === 'haymaker') {
@@ -169,7 +178,33 @@ export const sfx = {
     noise(3200, 0.6, 0.34, 1.0, { to: 160 })
     tone('sine', 150, 38, 0.28, 0.7)
   },
+  pickup() {
+    tone('sine', 640, 730, 0.105, 0.2)
+    tone('sine', 1050, 1120, 0.14, 0.14, { at: 0.075 })
+  },
+  brass(pan: number) {
+    tone('sine', 3650, 3500, 0.09, 0.052, { pan })
+    noise(4700, 5, 0.056, 0.13, { pan, type: 'bandpass' })
+  },
+  hiss() {
+    noise(3800, 0.65, 0.55, 0.2, { to: 850 })
+    noise(2400, 0.9, 0.55, 0.1, { at: 0.32, to: 600 })
+  },
+  pin() {
+    noise(4300, 4, 0.1, 0.28, { type: 'bandpass' })
+    tone('sine', 2700, 2100, 0.12, 0.08, { at: 0.045 })
+  },
+  toss() {
+    noise(650, 0.65, 0.28, 0.38, { to: 2200 })
+    noise(2400, 3, 0.09, 0.13, { at: 0.09, to: 700 })
+  },
+  bounce(pan: number) {
+    tone('triangle', 275, 95, 0.098, 0.26, { pan })
+    noise(1700, 2, 0.08, 0.26, { pan, to: 330 })
+    tone('sine', 1800, 1700, 0.078, 0.045, { pan, at: 0.012 })
+  },
   empty() {
+    tone('triangle', 620, 156, 0.056, 0.22)
     noise(3000, 4, 0.03, 0.25, { type: 'bandpass' })
   },
   reloadOut() {
@@ -231,6 +266,8 @@ export const sfx = {
     for (let i = 0; i < 4; i++) tone('sawtooth', 300, 190, 0.36, 0.16, { at: i * 0.42 })
   },
   over() {
-    ;[440, 330, 247, 165].forEach((f, i) => tone('triangle', f, f * 0.97, 0.35, 0.25, { at: i * 0.2 }))
+    ;[440, 330, 247, 165].forEach((f, i) =>
+      tone('triangle', f, f * 0.97, 0.35, 0.25, { at: i * 0.2 }),
+    )
   },
 }

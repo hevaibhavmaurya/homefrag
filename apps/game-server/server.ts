@@ -55,11 +55,22 @@ function send(code: string, now: number) {
   const ids = io.sockets.adapter.rooms.get(code)
   if (ids) Array.from(ids).forEach((id, i) => io.to(id).emit('duel', { ...match, i, now }))
 }
+function recordWin(code: string, match: Duel) {
+  if (match.phase === 'over')
+    finish(
+      match,
+      Array.from(
+        io.sockets.adapter.rooms.get(code)!,
+        (id) => io.sockets.sockets.get(id)?.data.player,
+      ),
+    )
+}
 setInterval(() => {
   const now = Date.now()
   for (const [code, m] of matches) {
     if (m.phase === 'fight' || m.phase === 'break') {
       m.tick(now)
+      recordWin(code, m)
       send(code, now)
     }
   }
@@ -114,7 +125,8 @@ io.on('connection', (socket) => {
     code = parsed.data || generate()
     if (!parsed.data) rooms.set(code, 0)
     socket.join(code)
-    if (!matches.has(code)) matches.set(code, new Duel(request.success ? request.data.format : 'duel'))
+    if (!matches.has(code))
+      matches.set(code, new Duel(request.success ? request.data.format : 'duel'))
     send(code, Date.now())
     sync()
   })
@@ -132,7 +144,9 @@ io.on('connection', (socket) => {
       now = Date.now()
     const i = Array.from(io.sockets.adapter.rooms.get(code)!).indexOf(socket.id)
     if (i < 0 || i >= match.players.length) return
-    if (event.type === 'ready') match.ready(i, event.mode, event.weapon, now)
+    if (event.type === 'ready') match.ready(i, event.mode, event.weapon, now, event.baseline)
+    if (event.type === 'lost') delete match.players[i].pose
+    if (event.type === 'frag') match.frag(i, now)
     if (event.type === 'leave') matches.set(code, new Duel(matches.get(code)?.format))
     if (event.type === 'pose') {
       if (match.players[i].ready === 'room')
@@ -144,14 +158,7 @@ io.on('connection', (socket) => {
       const damage = match.fire(i, now, event)
       if (damage) {
         socket.emit('damage', damage)
-        if (match.phase === 'over')
-          finish(
-            match,
-            Array.from(
-              io.sockets.adapter.rooms.get(code)!,
-              (id) => io.sockets.sockets.get(id)?.data.player,
-            ),
-          )
+        recordWin(code, match)
       }
     }
     send(code, now)

@@ -107,6 +107,7 @@ export class Game {
   shadowMat
   shadowGeo
   state: 'menu' | 'play' | 'pause' | 'upgrade' | 'over' = 'menu'
+  baseFov: number = PLAYER.fov
   range = false
   tall = false
   trigger = false
@@ -134,7 +135,8 @@ export class Game {
   fit(index: number, brake: boolean, paint: number) {
     const gun = this.guns[index]
     gun.device.visible = brake
-    gun.muzzle.z = -Math.abs(gun.muzzle.z) + (gun.g.userData.extended ? 0.047 : 0) - (brake ? 0.047 : 0)
+    gun.muzzle.z =
+      -Math.abs(gun.muzzle.z) + (gun.g.userData.extended ? 0.047 : 0) - (brake ? 0.047 : 0)
     gun.g.userData.extended = brake
     const receiver = gun.g.getObjectByName('receiver') as T.Mesh<
       T.BufferGeometry,
@@ -291,6 +293,8 @@ export class Game {
     void this.grenades.load().catch(() => this.on.toast('Grenades unavailable'))
     this.empty = 0
     this.crateTimer = 0
+    this.aiming = false
+    this.zoom = this.recoil = 0
     this.stage.visible = false
     if (!realCamera && !this.room) {
       this.room = makeRoom()
@@ -456,7 +460,7 @@ export class Game {
     }
     d.wob += dt
     polar(d.pos, d.az, d.el, d.dist)
-    d.pos.y += Math.sin(d.wob * 2.1) * 0.05
+    if (!this.range) d.pos.y += Math.sin(d.wob * 2.1) * 0.05
     d.pos.y = Math.max(d.pos.y, -1.0)
     d.g.position.copy(d.pos)
     d.g.lookAt(0, 0, 0)
@@ -595,8 +599,8 @@ export class Game {
     this.crateTimer = 8
     for (const g of this.guns) g.reserve = Math.min(g.mag * 4, g.reserve + g.mag)
     this.addScore(10)
-    sfx.heal()
-    this.on.toast('Ammo collected · +10')
+    sfx.pickup()
+    this.on.toast('+1 magazine per weapon · +10')
     if (!this.gun.ammo) this.reload()
   }
   drivePickups(dt: number) {
@@ -665,7 +669,8 @@ export class Game {
         )
         g.ammo += count
         if (!this.range) g.reserve -= count
-        if (tube && g.ammo < this.magOf(g) && (this.range || g.reserve)) this.reloading = this.reloadMax
+        if (tube && g.ammo < this.magOf(g) && (this.range || g.reserve))
+          this.reloading = this.reloadMax
         else if (tube || g.ammo === count) sfx.rack()
       }
       this.fresh = false
@@ -898,7 +903,7 @@ export class Game {
       aim = this.aiming && this.reloading <= 0 ? 1 : 0
     this.zoom +=
       (aim - this.zoom) * (1 - Math.exp((-dt * 3000) / (g.ads + (g.device.visible ? 35 : 0))))
-    this.setFov(PLAYER.fov * (1 - (g.model === 'scope' ? 0.68 : 0.34) * this.zoom))
+    this.setFov(this.baseFov * (1 - (g.model === 'scope' ? 0.68 : 0.34) * this.zoom))
     this.recoil *= Math.exp(-dt * 13)
     this.draw = Math.max(0, (this.draw || 0) - dt * 4)
     this.shake = Math.max(0, this.shake - dt * 3)
@@ -907,8 +912,8 @@ export class Game {
       z = this.zoom,
       bob = this.calm ? 0 : Math.sin(this.time * 1.7) * 0.0025,
       k = this.tall ? 1 : 1.05
-    const sx = (this.tall ? 0.067 : 0.121) * k,
-      sy = this.tall ? -0.125 : -0.132,
+    const sx = (this.tall ? 0.067 : 0.083) * k,
+      sy = this.tall ? -0.125 : -0.104,
       sight = g.sight * 0.83
     const fraction = this.reloading > 0 ? 1 - this.reloading / this.reloadMax : 0
     const impulse = this.camera.quaternion
@@ -921,8 +926,8 @@ export class Game {
     const lift = rl * (g.model === 'haymaker' ? 0.21 : 1)
     this.hold.position.set(
       sx * (1 - z) + this.lag.y * 0.05 * weight,
-      sy + z * (-sight - sy) + bob + lift * 0.068 - this.draw * 0.16,
-      -0.365 - lift * 0.08 + this.recoil * 0.024 + z * 0.018,
+      sy + z * (-sight - sy) + bob + lift * 0.14 - this.draw * 0.16,
+      -0.365 - lift * 0.12 + this.recoil * 0.024 + z * 0.018,
     )
     this.hold.rotation.set(
       this.recoil * 0.084 * (1 - z * 0.6) +
@@ -931,7 +936,7 @@ export class Game {
         this.lag.x * weight +
         0.045 * (1 - z),
       0.152 * (1 - z) + lift * 0.48 + this.lag.y * weight,
-      -0.06 * (1 - z) - lift * 0.93 + this.lag.y * 0.28 * weight,
+      -0.06 * (1 - z) - lift * 1.12 + this.lag.y * 0.28 * weight,
     )
     this.cycleTime += dt
     articulate(g, this.cycleTime, fraction)

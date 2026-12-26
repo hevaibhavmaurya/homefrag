@@ -1,4 +1,6 @@
 import { reloadSeconds, GUNS, MATCH } from '../content/index.ts'
+import { Throw, blastDamage } from './throw.ts'
+const point = ([x, y, z]: Vec) => ({ x, y, z })
 export type Vec = [number, number, number]
 export type Zone = 'head' | 'chest' | 'limb' | 'miss'
 export interface Pose {
@@ -6,7 +8,7 @@ export interface Pose {
   dir: Vec
   at: number
 }
-export type Mode = 'range' | 'room'
+export type Mode = 'range' | 'room' | 'camera'
 export interface Fighter {
   hp: number
   wins: number
@@ -18,12 +20,16 @@ export interface Fighter {
   reload: number
   rescue: number
   ready: Mode | null
+  frags: number
+  baseline?: number
+  mismatch?: boolean
   pose?: Pose
 }
 function fresh(): Fighter {
   return {
     hp: MATCH.health,
     wins: 0,
+    frags: 1,
     score: 0,
     weapon: 3,
     ammo: 30,
@@ -76,20 +82,62 @@ export class Duel {
   start = 0
   round = 1
   winner = -1
-  ready(i: number, mode: Mode, weapon: number, now: number) {
-    if ((mode === 'range' && this.format !== 'duel') || this.phase !== 'lobby' || !GUNS[weapon]) return
+  projectiles: { owner: number; sim: Throw; next: number }[] = []
+  blasts: { owner: number; at: number; p: Throw['p'] }[] = []
+  frag(i: number, now: number) {
+    const player = this.players[i]
+    if (
+      this.phase !== 'fight' ||
+      now < this.start ||
+      !player.hp ||
+      !player.frags ||
+      player.ready !== 'room' ||
+      !player.pose ||
+      now - player.pose.at > 250 ||
+      player.reload
+    )
+      return
+    const sim = new Throw()
+    sim.launch(point(player.pose.p), point(player.pose.dir), 0)
+    this.projectiles.push({ owner: i, sim, next: now + MATCH.step * 1000 })
+    player.frags--
+  }
+  ready(i: number, mode: Mode, weapon: number, now: number, baseline?: number) {
+    if ((mode !== 'room' && this.format !== 'duel') || this.phase !== 'lobby' || !GUNS[weapon])
+      return
     const p = this.players[i]
+    if (this.players.some((x, j) => j !== i && x.ready && x.ready !== mode)) return
+    const ref = this.players.find((x, j) => j !== i && x.ready === 'room' && x.baseline)?.baseline
+    p.mismatch =
+      mode === 'room' &&
+      ref !== undefined &&
+      (!baseline || Math.abs(ref - baseline) > Math.max(0.08, 0.1 * ref))
+    if (p.mismatch) {
+      p.ready = null
+      return
+    }
+    p.baseline = mode === 'room' ? baseline : undefined
     p.ready = mode
     p.weapon = weapon
     if (this.players.every((p) => p.ready === mode)) this.begin(now)
   }
   begin(now: number) {
+    this.projectiles = []
+    this.blasts = []
     this.phase = 'fight'
     this.start = now + 2000
     for (const p of this.players) {
       const mag = GUNS[p.weapon].mag
       delete p.pose
-      Object.assign(p, { ammo: mag, spare: mag * 2, cool: 0, reload: 0, rescue: 0, hp: MATCH.health })
+      Object.assign(p, {
+        frags: 1,
+        ammo: mag,
+        spare: mag * 2,
+        cool: 0,
+        reload: 0,
+        rescue: 0,
+        hp: MATCH.health,
+      })
     }
   }
   tick(now: number) {
@@ -98,6 +146,32 @@ export class Duel {
       this.begin(now)
     }
     if (this.phase !== 'fight') return
+    for (const shot of this.projectiles) {
+      const { owner, sim } = shot
+      while (sim.steps && shot.next <= now + 0.001) {
+        sim.step()
+        shot.next += 1000 * MATCH.step
+      }
+      if (sim.steps) continue
+      this.blasts.push({ owner, at: now, p: sim.p })
+      for (const [j, target] of this.players.entries()) {
+        if (
+          !target.hp ||
+          side(this.format, j) === side(this.format, owner) ||
+          !target.pose ||
+          now - target.pose.at > 250
+        )
+          continue
+        const [x, y, z] = target.pose.p
+        const dmg = blastDamage(Math.hypot(x - sim.p.x, Math.max(0, sim.p.y - y), z - sim.p.z))
+        if (dmg) this.damage(owner, j, now, Math.min(target.hp, dmg))
+        if (this.phase !== 'fight') {
+          this.projectiles = []
+          return
+        }
+      }
+    }
+    this.projectiles = this.projectiles.filter((s) => s.sim.steps)
     for (const p of this.players) {
       const mag = GUNS[p.weapon].mag
       if (p.reload && p.reload <= now) {
@@ -157,6 +231,8 @@ export class Duel {
       const t = target(Math.max(now - 200, Math.min(shot.seen ?? now, now)) - this.start),
         d = Math.hypot(t.x - shot.x, t.y - shot.y)
       zone = d <= 0.042 ? 'head' : d <= 0.102 ? 'chest' : 'miss'
+    } else if (p.ready === 'camera') {
+      if (shot.age <= 300 && other.ready === 'camera') zone = shot.zone
     } else if (other) {
       const a = p.pose,
         b = other.pose
@@ -181,6 +257,11 @@ export class Duel {
       other.hp,
       Math.round(gun.damage * gun.pellets * { miss: 0, head: 1.5, chest: 1, limb: 0.7 }[zone]),
     )
+    return this.damage(i, index, now, dmg)
+  }
+  private damage(i: number, index: number, now: number, dmg: number) {
+    const p = this.players[i],
+      other = this.players[index]
     other.hp -= dmg
     p.score += dmg
     if (!other.hp) {

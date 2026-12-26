@@ -6,7 +6,8 @@ const xyz = z.tuple([coord, coord, coord])
 export const action = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('ready'),
-    mode: z.enum(['range', 'room']),
+    baseline: z.number().min(0.4).max(40).optional(),
+    mode: z.enum(['range', 'room', 'camera']),
     weapon: z
       .number()
       .int()
@@ -18,6 +19,8 @@ export const action = z.discriminatedUnion('type', [
     p: xyz,
     dir: xyz.refine((v) => Math.abs(Math.hypot(...v) - 1) < 0.01),
   }),
+  z.object({ type: z.literal('lost') }),
+  z.object({ type: z.literal('frag') }),
   z.object({ type: z.literal('reload') }),
   z.object({ type: z.literal('leave') }),
   z.object({

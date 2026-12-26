@@ -63,6 +63,7 @@ export function armoury(game: Game) {
           if (part !== gun.support && part !== gun.grip) {
             const item = part.clone()
             if (part === gun.magazine) {
+              item.visible = spec.model !== 'haymaker'
               item.position.set(0, 0, 0)
               item.rotation.set(0, 0, 0)
             }
@@ -129,6 +130,8 @@ export function armoury(game: Game) {
     game.stage.visible = true
     document.body.classList.remove('viewing')
   }
+  el('loadout').onclick = () => el('browse').click()
+  let preview = -1
   el('browse').onclick = () => {
     index = game.gunIx
     air = false
@@ -173,10 +176,33 @@ export function armoury(game: Game) {
     if (e.key === 'ArrowLeft') cycle(-1)
   })
   return (dt: number) => {
-    if (root.hidden) return false
+    const home = root.hidden
+    if (home) {
+      if (game.state !== 'menu') {
+        pivot.visible = false
+        preview = -1
+        return false
+      }
+      if (preview !== game.gunIx || !pivot.visible) {
+        preview = index = game.gunIx
+        air = false
+        update()
+        const spec = GUNS[index]
+        el('type').textContent = '0' + (index + 1) + '   /   ' + spec.kind
+        el('weaponName').textContent = spec.name
+        el('weaponInfo').textContent = spec.mag + ' RDS    /    ' + spec.rpm + ' RPM'
+        pivot.visible = true
+        game.stage.visible = false
+      }
+      game.time += dt
+      pivot.rotation.set(0.11, -1.32 + 0.12 * Math.sin(game.time * 0.64), 0.06, 'YXZ')
+      pivot.position.set(-0.045 * game.camera.aspect, 0.008 * Math.sin(game.time * 1.6), -2)
+      pivot.scale.setScalar(Math.min((0.72 * game.camera.aspect) / extent, 0.58 / height))
+    }
     game.camera.quaternion.identity()
     game.setFov(36)
     const h = 2 * Math.tan(Math.PI / 10) * 2
+    if (home) return true
     pivot.position.set(0, h * 0.035, -2)
     pivot.scale.setScalar(
       Math.min((h * game.camera.aspect * 0.75) / extent, (h * 0.46) / height) * Number(zoom.value),

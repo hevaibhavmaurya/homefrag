@@ -1,3 +1,7 @@
+import { Surfaces } from '../../../packages/roommap/surfaces.ts'
+import { RoomGear } from './roomGear.ts'
+import { Patrol, FloorScan } from './flight.ts'
+import { bindSights, meters, roomPause, hurt } from './controls.ts'
 import * as THREE from 'three'
 import { makeDrone } from './models.ts'
 import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
@@ -66,13 +70,16 @@ export async function alternative(
   let held = false,
     firing = false,
     ads = false
+  let gear: RoomGear | undefined
+  const projection = new THREE.Matrix4()
   const release = () => {
     held = firing = false
     rotors(0, 0)
   }
+  const paused = roomPause(mode === 'drone', release)
   document.addEventListener('visibilitychange', release)
   hint.textContent = 'Starting camera…'
-  mark.textContent = 'Mark A'
+  mark.textContent = mode === 'drone' ? 'Place drone' : 'Mark A'
   shift.textContent = mode === 'cube' ? 'Move' : 'Fire'
   let engine: Engine | undefined,
     closed = false
@@ -84,6 +91,7 @@ export async function alternative(
   const quit = (reason = '') => {
     if (closed) return
     closed = true
+    gear?.hide()
     release()
     shift.onpointerdown =
       shift.onlostpointercapture =
@@ -108,18 +116,25 @@ export async function alternative(
     engine = await loadEngine()
     if (closed) return
     const xr = engine
-    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshNormalMaterial())
+    const cube = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.12, 0.12),
+      new THREE.MeshNormalMaterial(),
+    )
     const selected = window.homefrag.game.gunIx,
       gun = window.homefrag.game.guns[selected]
-    let waves = new AnchoredWaves(selected),
+    let waves = new AnchoredWaves(selected, true),
       drone = makeDrone(waves.kind),
       last = 0,
       kick = 0,
       elapsed = 2,
       zoom = 0
+    const surfaces = new Surfaces()
+    const patrol = new Patrol(),
+      scan = new FloorScan()
     const fleet = new Map([[waves.kind, drone]])
     const weapon = gun.g.clone()
     const rig = {
+      grip: weapon.getObjectByName('triggerHand')!,
       model: gun.model,
       ammo: gun.ammo,
       slide: weapon.getObjectByName('action')!,
@@ -132,25 +147,31 @@ export async function alternative(
     reload.onclick = () => {
       if (waves.load()) sfx.reloadOut()
     }
-    aim.onclick = () => {
-      ads = !ads
-      aim.textContent = ads ? 'Lower' : 'Aim'
-    }
-    const dir = new THREE.Vector3(),
-      ray = new THREE.Ray()
+    bindSights(aim, (value) => {
+      ads = value
+    })
+    const dir = new THREE.Vector3()
+    let tracking = true,
+      scanAt = 0
+    const prior = new THREE.Vector3()
     let a: THREE.Vector3 | undefined,
       axis: THREE.Vector3 | undefined,
       sceneReady = false
     obj.visible = false
     mark.onclick = () => {
-      if (!sceneReady) return
+      if (!sceneReady || !tracking) return
       if (axis) {
         release()
+        gear?.reset()
+        get('meters').hidden = true
         weapon.visible = false
-        waves = new AnchoredWaves(selected)
+        waves = new AnchoredWaves(selected, true)
+        patrol.reset()
+        scan.reset()
+        surfaces.clear()
         axis = a = undefined
         obj.visible = false
-        mark.textContent = 'Mark A'
+        mark.textContent = mode === 'drone' ? 'Place drone' : 'Mark A'
         return
       }
       const hit = xr.XrController.hitTest(0.5, 0.5, ['FEATURE_POINT'])[0]
@@ -203,12 +224,49 @@ export async function alternative(
           const key = new THREE.DirectionalLight(0xffeed7, 2.7)
           key.position.set(1, 4, 3)
           scene.add(obj, key, new THREE.HemisphereLight(0xffffff, 0xc7e0ed, 2))
-          if (mode === 'drone') xr.Threejs.xrScene().camera.add(weapon)
+          if (mode === 'drone') {
+            const { camera } = xr.Threejs.xrScene()
+            if (!camera.parent) scene.add(camera)
+            camera.add(weapon)
+          }
+          if (mode === 'drone') gear = new RoomGear(scene, surfaces, patrol)
           sceneReady = true
-          hint.textContent = 'Aim at a textured surface and mark A'
+          hint.textContent =
+            mode === 'drone'
+              ? 'Hold over a textured floor for 3s or tap Place drone'
+              : 'Aim at a textured surface and mark A'
         },
-        onUpdate: () => {
-          if (!axis || !a || !sceneReady || document.hidden || closed) return
+        onUpdate: (frame: { processCpuResult?: { reality?: { trackingStatus?: string } } }) => {
+          const status = frame?.processCpuResult?.reality?.trackingStatus
+          if (typeof status === 'string')
+            tracking = !['LIMITED', 'LOST', 'NOT_AVAILABLE'].includes(status.toUpperCase())
+          if (!tracking) {
+            obj.visible = weapon.visible = false
+            release()
+            gear?.hide()
+            scan.reset()
+            hint.textContent = 'Tracking paused · return to the last textured area'
+            return
+          }
+          if (
+            !axis &&
+            mode === 'drone' &&
+            sceneReady &&
+            !document.hidden &&
+            !paused() &&
+            performance.now() > scanAt
+          ) {
+            const now = performance.now()
+            scanAt = now + 150
+            const sample = xr.XrController.hitTest(0.5, 0.5, ['FEATURE_POINT'])[0]
+            if (sample) {
+              const { camera } = xr.Threejs.xrScene()
+              if (prior.distanceToSquared(sample.position) > 0.09) scan.reset()
+              prior.copy(sample.position)
+              if (scan.accept(now, camera.position.y - prior.y, 1)) mark.click()
+            } else scan.reset()
+          }
+          if (paused() || !axis || !a || !sceneReady || document.hidden || closed) return
           const { camera, scene } = xr.Threejs.xrScene()
           if (mode === 'cube') {
             cube.position.copy(a).addScaledVector(axis, step() * 0.1)
@@ -223,6 +281,13 @@ export async function alternative(
           const now = performance.now(),
             dt = Math.min(0.1, (now - last) / 1000)
           last = now
+          if (gear?.unsafe(camera.position, now)) {
+            obj.visible = weapon.visible = false
+            release()
+            gear.hide()
+            hint.textContent = 'Watch your step · return to a level area or reset'
+            return
+          }
           const active = fleet.get(waves.kind) ?? makeDrone(waves.kind)
           if (active !== drone) {
             obj.visible = false
@@ -232,72 +297,120 @@ export async function alternative(
             scene.add(obj)
           }
           const enemy = waves.enemy
-          obj.position
-            .copy(a)
-            .addScaledVector(axis, waves.score ? 0.35 * Math.sin(waves.elapsed * 1.6) : 0)
-          obj.position.y += enemy.radius + 0.16 + (waves.score ? 0.08 * Math.sin(waves.elapsed * 3) : 0)
-          obj.lookAt(camera.position)
+          const activeBody = patrol.update(
+            obj,
+            dt,
+            a,
+            axis,
+            camera.position,
+            enemy.radius,
+            enemy.drift,
+            waves.health > 0,
+            surfaces,
+            now,
+          )
+          const distance = camera.position.distanceTo(obj.position)
+          camera.updateMatrixWorld()
           for (const r of drone.rotors) r.rotation.y += dt * 28
           const screen = dir.copy(obj.position).project(camera)
           const visible = Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1
-          obj.visible = waves.hp > 0 && waves.health > 0 && visible
-          rotors(obj.visible ? 0.1 : 0, screen.x)
-          const prev = waves.ammo,
-            hp = waves.hp,
+          obj.visible =
+            waves.hp > 0 &&
+            activeBody &&
+            visible &&
+            !surfaces.blocked(camera.position, obj.position, now)
+          rotors(
+            waves.hp && waves.health ? (obj.visible ? 0.25 : 0.09) / Math.max(1, distance) : 0,
+            screen.z > 1 ? -screen.x : screen.x,
+          )
+          const hp = waves.hp,
             charge = waves.attack
+          projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+          gear?.update(
+            waves,
+            dt,
+            a,
+            axis,
+            camera.position,
+            camera.getWorldDirection(dir),
+            projection,
+            obj.position,
+            held || firing,
+            (p) => surfaces.blocked(camera.position, p, now),
+          )
           waves.tick(dt, obj.visible)
-          if (waves.ammo > prev) sfx.reloadIn()
-          if (hp > waves.hp) sfx.zap(0)
+          get('meters').hidden = false
+          if (hp > waves.hp) {
+            sfx.zap(0)
+            hurt()
+          }
           if (charge > enemy.charge && waves.attack <= enemy.charge) sfx.charge(0)
-          ray.set(camera.position, camera.getWorldDirection(dir))
-          const hit = obj.visible && ray.distanceToPoint(obj.position) < enemy.radius
-          if ((held || firing) && waves.shoot(hit)) {
-            reportShot(gun.model)
+          const hit =
+            held || firing
+              ? gear?.fire(
+                  waves,
+                  weapon,
+                  gun.muzzle,
+                  camera.position,
+                  dir,
+                  camera.quaternion,
+                  obj.position,
+                  obj.visible,
+                  zoom,
+                  kick,
+                )
+              : null
+          if (hit != null) {
+            reportShot(gun.model, true)
             kick = gun.kick * (gun.device.visible ? 0.8 : 1)
             elapsed = 0
             if (hit) {
+              patrol.impact(camera.position, dir, enemy.radius)
               sfx.hit()
               if (!waves.health) {
                 sfx.boom(0)
-                obj.visible = false
               }
             }
             if (!waves.ammo && waves.load()) sfx.reloadOut()
           }
+          meters(waves.hp, waves.ammo, gun.mag, waves.reload)
           firing = false
           weapon.visible = waves.hp > 0
           rig.ammo = waves.ammo
           const fraction = waves.reload ? 1 - waves.reload / reloadSeconds(gun) : 0
           const lift = Math.sin(fraction * Math.PI) * (gun.model === 'haymaker' ? 0.21 : 1)
           zoom = THREE.MathUtils.clamp(
-            zoom + ((ads ? 1 : -1) * dt * 1000) / (gun.ads + (gun.device.visible ? 35 : 0)),
+            zoom +
+              ((ads && !waves.reload ? 1 : -1) * dt * 1000) /
+                (gun.ads + (gun.device.visible ? 35 : 0)),
             0,
             1,
           )
           weapon.position.set(
             (1 - zoom) * 0.105,
-            THREE.MathUtils.lerp(-0.11, -gun.sight * 0.78, zoom) + lift * 0.053,
-            -0.33 + 0.019 * kick - lift * 0.062,
+            THREE.MathUtils.lerp(-0.11, -gun.sight * 0.78, zoom) + lift * 0.121,
+            -0.33 + 0.019 * kick - lift * 0.107,
           )
           weapon.rotation.set(
             kick * 0.075 + 0.15 * lift,
             0.16 * (1 - zoom) + 0.48 * lift,
-            -0.06 * (1 - zoom) - 0.93 * lift,
+            -0.06 * (1 - zoom) - 1.12 * lift,
           )
           articulate(rig, elapsed, fraction)
+          gear?.pose(weapon, camera.quaternion, dt, zoom)
           elapsed += dt
           kick *= Math.exp(-13 * dt)
           hint.textContent = waves.hp
             ? 'Wave ' +
               waves.wave +
               ' · ' +
-              waves.hp +
-              ' HP · ' +
-              (waves.reload ? 'Reloading' : waves.ammo + ' rounds') +
+              (waves.reload ? 'Reloading' : waves.reserve + ' spare') +
               ' · ' +
               waves.score +
-              ' pts · No depth'
-            : 'Run over · ' + waves.score + ' pts · Tap Reset'
+              ' pts · ' +
+              distance.toFixed(1) +
+              ' m · No depth'
+            : 'Run over · ' + waves.score + ' pts'
         },
         onException: () => quit('Tracking unavailable. Try stationary solo.'),
       },
