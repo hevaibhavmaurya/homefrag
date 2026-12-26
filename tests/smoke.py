@@ -20,6 +20,9 @@ with sync_playwright() as pw:
     p.keyboard.press("Space")
     p.evaluate("homefrag.game.step(1/60)")
     p.wait_for_function("homefrag.game.hits>0")
+    p.evaluate('homefrag.game.grenades.load()')
+    p.evaluate('homefrag.game.grenades.hold(); homefrag.game.grenades.release(); for(let i=0;i<120;i++)homefrag.game.step(1/60)')
+    assert p.evaluate('homefrag.game.grenades.live.length===0')
     p.click("#pause")
     p.click("#hand")
     p.click("#quit")
@@ -38,6 +41,16 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#status').innerText.includes('2/2')")
     q.get_by_text("Move cube +10 cm",exact=True).click()
     p.wait_for_function("document.querySelector('#controls').innerText.includes('10 cm')")
+    p.click('#duel')
+    q.click('#duel')
+    p.wait_for_selector('.bull')
+    for attempt in range(5):
+        p.evaluate("""() => {const b=document.querySelector(".bull").getBoundingClientRect(); document.querySelector(".field").dispatchEvent(new PointerEvent("pointerdown",{clientX:b.x+b.width/2,clientY:b.y+b.height/2,bubbles:true}))}""")
+        q.wait_for_timeout(350)
+        if "500" not in q.inner_text(".scores b:first-child"):break
+    q.wait_for_function("!document.querySelector('.scores b').innerText.includes('500')")
+    p.get_by_text('Leave match',exact=True).click()
+    p.wait_for_selector('#status')
     q.close()
     p.wait_for_function("document.querySelector('#status').innerText.includes('1/2')")
     p.keyboard.press("Escape")
@@ -47,5 +60,5 @@ with sync_playwright() as pw:
     p.wait_for_function("!!window.homefrag")
     p.evaluate("homefrag.manual=true")
     assert not errors,errors
-    print("Range hit, controls, solo, pairing, movement, disconnect and offline launch passed")
+    print("Range hit, controls, solo, pairing, movement, target duel, disconnect and offline launch passed")
     browser.close()

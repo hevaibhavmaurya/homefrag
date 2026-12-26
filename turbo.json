@@ -1,8 +1,12 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["pnpm-lock.yaml"],
+  "globalDependencies": ["pnpm-lock.yaml", "packages/**/*.ts"],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": {
+      "dependsOn": ["^build", "check"],
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", "public/vision/**", "$TURBO_ROOT$/packages/**"]
+    },
     "check": { "dependsOn": ["^build"], "outputs": [] },
     "test": { "dependsOn": ["^build"], "outputs": [] },
     "dev": { "cache": false, "persistent": true }

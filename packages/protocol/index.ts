@@ -1,0 +1,33 @@
+import { z } from 'zod'
+import { GUNS } from '../content/index.ts'
+const coord = z.number().min(-40).max(40),
+  unit = z.number().min(0).max(1)
+const xyz = z.tuple([coord, coord, coord])
+export const action = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('ready'),
+    mode: z.enum(['range', 'room']),
+    weapon: z
+      .number()
+      .int()
+      .min(0)
+      .max(GUNS.length - 1),
+  }),
+  z.object({
+    type: z.literal('pose'),
+    p: xyz,
+    dir: xyz.refine((v) => Math.abs(Math.hypot(...v) - 1) < 0.01),
+  }),
+  z.object({ type: z.literal('reload') }),
+  z.object({ type: z.literal('leave') }),
+  z.object({
+    type: z.literal('fire'),
+    x: unit,
+    y: unit,
+    age: z.number().min(0).max(10000),
+    depth: coord,
+    seen: z.number().optional(),
+    zone: z.enum(['miss', 'head', 'chest', 'limb']),
+  }),
+])
+export type Action = z.infer<typeof action>

@@ -4,16 +4,18 @@
   "type": "module",
   "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "turbo run dev",
-    "build": "turbo run build",
-    "check": "turbo run check test build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext apps/game-server/server.ts",
-    "start": "node apps/game-server/server.ts"
+    "build": "turbo run check && turbo run build",
+    "check": "turbo run check test build",
+    "start": "node apps/game-server/server.ts",
+    "vision": "pnpm --filter web vision"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
     "turbo": "^2.11.17",
     "typescript": "^7.1.2"
   },

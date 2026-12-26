@@ -1,0 +1,9 @@
+{
+  "name": "game-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.ts",
+    "check": "tsc --noEmit --allowImportingTsExtensions --strict --skipLibCheck --target es2022 --module nodenext server.ts"
+  }
+}

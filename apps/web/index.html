@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Homefrag</title>
-<meta name="claude:search" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Three guns, upgrades and a practice room for devices with no camera. A laser tag style first-person shooting game.">
+<meta name="application-description" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Six guns, upgrades and a practice room for devices with no camera. A laser tag style first-person shooting game.">
 <meta name="description" content="Drones have got into your room. Turn, aim and clear them out.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#e8391c">
@@ -51,13 +51,14 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 @media(orientation:landscape){#menu{justify-content:center}#menu>*{max-width:min(46vw,460px)}#menu h1{font-size:clamp(48px,10vw,120px)}}
 @media(orientation:landscape) and (max-height:430px){#menu p{margin-bottom:10px;font-size:15px}#menu .main{min-height:48px}#menu small{font-size:13px}}
 </style>
-<main id="menu" class="screen">
+<dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are optional. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
+<main id="menu"  class="screen">
   <b style="letter-spacing:3px;font-size:12px;color:#ffdf8b">SOLO  /  DRONE SURVIVAL</b>
   <h1>Homefrag</h1>
-  <p>Drones have got into your room. Stand still, turn to find them, and clear them out.</p>
+  <p>Clear waves of drones. Shoot striped crates to resupply. Hold Throw to line up a grenade.</p>
   <div id="best"></div>
-  <button id="start" class="main">Play in my room</button>
-  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Shooting range</button><button class="plain" id="lab">Cube lab ↗</button><button id="install" class="plain" hidden>Add to home screen</button></div>
+  <button id="inspect" style="position:fixed;top:calc(14px + var(--t));right:18px;background:#25191399;padding:8px 12px;border-radius:7px;font-size:13px">Phone check</button><button id="start" class="main">Play in my room</button>
+  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Shooting range</button><button class="plain" id="lab">Duo / AR</button><button id="install" class="plain" hidden>Add to home screen</button></div>
   <small>Stay in one clear spot. Camera stays on device. Flashing lights.<br>Drag to aim · Space to fire · R to reload · Esc to pause.</small>
 </main>
 
@@ -106,7 +107,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
   <div id="combo"></div>
   <div id="banner"><div class="big" id="b-title"></div><div id="b-sub"></div></div>
   <div id="hp"><span class="big" id="health">100</span><div class="bar"><i id="hbar"></i></div></div>
-  <div id="guns"></div>
+  <div id="belt"><button id="cycle">Frag ›</button><button id="throw">Throw</button></div><div id="fps"></div><div id="guns"></div>
   <div id="right"><div class="big" id="ammo"></div><button id="aim">Aim</button><button id="reload">Reload</button><span></span><button id="fire"><span>Fire</span></button></div>
 </section>
 
@@ -118,7 +119,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
 #over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
 </style>
-<section id="paused" class="screen"><h2>Paused</h2><button id="resume" class="main">Keep playing</button><button id="centre" class="plain">Make this way the front</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quit" class="plain">Leave game</button></section>
+<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><button id="centre" class="plain">Make this way the front</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
 <section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
 <section id="over" class="screen"><h2 id="o-title">You went down</h2>
   <dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
@@ -144,9 +145,38 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 #box:after{background:#fff0ac;transform:translateY(-29px) translateZ(-29px) rotateX(90deg)}
 #overlay{position:fixed;bottom:10%;left:5%;background:#211c19cc;padding:12px;border-radius:8px}
 </style>
-<dialog id="panel"><h2>Cube lab</h2><div id="preview"><div id="box"></div></div>
+<dialog id="panel"><h2 id="title">Duo / AR</h2><div id="preview"><div id="box"></div></div>
 <div id="controls"></div></dialog>
-<div id="overlay" hidden><span id="hint"></span> <button id="shift" class="plain">Move</button> · <button id="mark" class="plain">Mark</button> · <button id="exit" class="plain">Exit</button></div>
-<script type="module" src="js/main.js"></script>
+<div id="overlay" hidden><i id="reticle"></i><span id="hint"></span> <button id="shift" class="plain">Move</button> · <button id="mark" class="plain">Mark</button> · <button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
+<style>
+#guns{display:grid;grid-template-columns:repeat(3,auto);gap:4px}
+#guns button{padding:0 7px;font-size:12px;min-height:40px;text-align:center;border-radius:7px}
+#hp{bottom:calc(112px + var(--b))}
+#belt{position:absolute;top:calc(18px + var(--t));right:calc(72px + var(--r));display:flex;gap:4px}
+#belt button{font-size:13px;background:#181719aa;padding:10px;border-radius:7px}
+#fps{position:absolute;right:74px;top:calc(59px + var(--t));font-size:11px}
+.damage{position:absolute;opacity:0;font:800 26px 'Saira Condensed';text-shadow:0 2px 4px #0008}
+@media(max-width:405px){#guns{grid-template-columns:repeat(2,auto);left:8px}#hp{bottom:calc(162px + var(--b))}#right{right:9px;gap:6px}.mirror #right{left:9px}.mirror #guns{right:8px}}
+@media(max-width:355px){#guns button{padding:0 4px}#aim,#reload{width:49px;height:49px}}
+#paused{gap:4px}#paused .plain{min-height:40px}
+</style>
+<style>
+#panel{max-height:92dvh;overflow:auto}#panel p{font-size:14px;margin:9px 0}
+#panel select{padding:8px;background:#382f28;color:#fff3dc;border:0;border-radius:6px;width:9em}
+#panel button{font-size:14px}#panel #duel{background:#ffce37;color:#211c19;margin-left:6px}
+.scores{display:flex;justify-content:space-between;margin:14px 0;font-size:14px}.scores span{color:#ffce37}
+.field{position:relative;margin:0 auto 10px;max-width:48dvh;aspect-ratio:1;overflow:hidden;touch-action:none;cursor:crosshair;border-radius:14px;background:repeating-radial-gradient(circle,#352d28 0 24px,#4a3b33 25px 26px)}
+.field strong,.field em{position:absolute;inset:6px 0 auto;text-align:center;pointer-events:none}
+.field em{top:auto;bottom:6px;color:#ffce37;font-size:22px}
+.bull{pointer-events:none;position:absolute;translate:-50% -50%;width:20.4%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#ffc61a 28%,#201a16 30% 38%,#f34517 41% 63%,#ffe5bb 65%);box-shadow:0 0 25px #f3451770}
+</style>
+<style>
+#overlay{inset:0;background:none;display:flex;align-items:end;justify-content:center;gap:10px;padding-bottom:8vh}
+#hint{position:absolute;top:5vh;left:4vw;right:4vw;background:#181818aa;padding:10px;text-align:center}
+#reticle{position:absolute;top:50%;left:50%;width:10px;height:10px;border-radius:50%;border:2px solid white;box-shadow:0 0 5px black;translate:-50% -50%}
+#overlay button{background:#17171bee;padding:0 12px;border-radius:9px}
+#overlay #shift{background:#ffce37;color:#191713}
+</style>
+<script type="module" src="src/main.ts"></script>
 </body>
 </html>
