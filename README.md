@@ -16,6 +16,8 @@ Open http://localhost:3000. For development, use `pnpm dev` and open the Vite UR
 
 For experimental AR duels run `pnpm vision` **before** building. This requires curl and fetches Google's Pose Landmarker Lite task, checks its checksum and stages MediaPipe runtime files locally. These assets are excluded from Git. If you already built without the model, run `pnpm exec turbo run build --force` after staging it. Confirm /vision/pose.task returns a file. The optional Dockerfile includes this step. Use `docker build -t homefrag .` and `docker run --rm -p 127.0.0.1:3000:3000 homefrag`.
 
+To create a self-contained solo game, run `pnpm --filter web solo` and open `apps/web/dist/Homefrag-Solo.html` directly in a WebGL 2 browser. It includes the arena and range. Use the hosted build for camera play, multiplayer and AR.
+
 ## Play
 
 | Mode | Controls and rules |

@@ -7,7 +7,8 @@
     "build": "vite build && node offline.mjs",
     "dev": "vite",
     "check": "tsc",
-    "vision": "node vision.mjs"
+    "vision": "node vision.mjs",
+    "solo": "tsc && node solo.mjs"
   },
   "dependencies": {
     "@8thwall/engine-binary": "1.0.0",

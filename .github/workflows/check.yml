@@ -1,0 +1,27 @@
+name: Homefrag checks
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter web solo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Homefrag-Solo
+          path: apps/web/dist/Homefrag-Solo.html
+          if-no-files-found: error
