@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homefrag</title>
+<meta name="claude:search" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Three guns, upgrades and a practice room for devices with no camera. A laser tag style first-person shooting game.">
+<meta name="description" content="Drones have got into your room. Turn, aim and clear them out.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#e8391c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Homefrag">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+@font-face{font-family:Saira;font-weight:500;src:url(/fonts/saira-latin-500-normal.woff2);font-display:swap}
+@font-face{font-family:Saira;font-weight:600;src:url(/fonts/saira-latin-600-normal.woff2);font-display:swap}
+@font-face{font-family:"Saira Condensed";font-weight:800;src:url(/fonts/saira-condensed-latin-800-normal.woff2);font-display:swap}
+:root{--red:#d9330f;--ivory:#fff3dc;--ink:#1d1a17;--yellow:#ffc61a;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--red);color:var(--ivory);font:500 16px/1.4 Saira,"Avenir Next",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:.95;margin:0;text-wrap:balance}
+[hidden]{display:none!important}
+#video,#view,#pad{position:fixed;inset:0;width:100%;height:100%}
+#video{object-fit:cover;visibility:hidden;background:#000}.live #video{visibility:visible}
+#pad{touch-action:none;display:none}[data-screen=play] #pad{display:block}
+.screen{position:fixed;inset:0;display:none;padding:calc(20px + var(--t)) calc(22px + var(--r)) calc(22px + var(--b)) calc(22px + var(--l))}
+[data-screen=menu] #menu,[data-screen=pause] #paused,[data-screen=upgrade] #upgrade,[data-screen=over] #over{display:flex;flex-direction:column}
+.main{min-height:56px;padding:0 24px;border-radius:12px;background:var(--ivory);color:var(--ink);font-weight:600;font-size:19px;touch-action:manipulation}
+.main:active{background:var(--yellow)}
+.plain{min-height:48px;font-weight:600;touch-action:manipulation}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition:none!important}}
+</style>
+</head>
+<body data-screen="menu">
+<video id="video" playsinline muted autoplay></video>
+<canvas id="view"></canvas>
+
+<style>
+#menu{justify-content:flex-end;pointer-events:none}#menu>*{pointer-events:auto;max-width:460px}
+#menu h1{font-size:clamp(56px,21vw,104px);margin-bottom:10px}
+#menu p{margin:0 0 18px;font-size:17px}
+#menu .main{width:100%;font-size:20px}
+.row{display:flex;gap:22px;justify-content:space-between;flex-wrap:wrap}
+#menu small{display:block;font-size:14px;line-height:1.4;margin-top:4px}
+#best:empty{display:none}#best{font-weight:600;margin:0 0 6px}
+.busy .main{opacity:.6}
+@media(orientation:landscape){#menu{justify-content:center}#menu>*{max-width:min(46vw,460px)}#menu h1{font-size:clamp(48px,10vw,120px)}}
+@media(orientation:landscape) and (max-height:430px){#menu p{margin-bottom:10px;font-size:15px}#menu .main{min-height:48px}#menu small{font-size:13px}}
+</style>
+<main id="menu" class="screen">
+  <b style="letter-spacing:3px;font-size:12px;color:#ffdf8b">SOLO  /  DRONE SURVIVAL</b>
+  <h1>Homefrag</h1>
+  <p>Drones have got into your room. Stand still, turn to find them, and clear them out.</p>
+  <div id="best"></div>
+  <button id="start" class="main">Play in my room</button>
+  <div class="row"><button id="practice" class="plain">Solo arena</button><button class="plain" id="range">Shooting range</button><button class="plain" id="lab">Cube lab ↗</button><button id="install" class="plain" hidden>Add to home screen</button></div>
+  <small>Stay in one clear spot. Camera stays on device. Flashing lights.<br>Drag to aim · Space to fire · R to reload · Esc to pause.</small>
+</main>
+
+<style>
+#hud{position:fixed;inset:0;display:none;pointer-events:none;text-shadow:0 1px 3px rgb(0 0 0/.65)}
+[data-screen=play] #hud{display:block}#hud button{pointer-events:auto}
+#hud .big{font-size:30px;font-variant-numeric:tabular-nums}
+#tl{position:absolute;left:calc(18px + var(--l));top:calc(14px + var(--t))}#tl span{font-weight:600;font-size:15px}
+#pause{position:absolute;right:calc(14px + var(--r));top:calc(12px + var(--t));width:48px;height:48px;border-radius:12px;background:rgb(29 26 23/.55);display:grid;grid-auto-flow:column;place-content:center;gap:6px}
+#pause::before,#pause::after{content:"";width:5px;height:18px;background:var(--ivory);border-radius:1px}
+#boss{position:absolute;top:calc(78px + var(--t));left:50%;translate:-50% 0;width:min(72vw,420px);text-align:center;font-weight:600}
+.bar{height:10px;border-radius:5px;background:rgb(29 26 23/.6);overflow:hidden}.bar i{display:block;height:100%;background:var(--ivory);transform-origin:left}
+#boss .bar i{background:var(--yellow)}
+#hp{position:absolute;left:calc(18px + var(--l));bottom:calc(98px + var(--b));width:128px}#hp .bar{margin-top:4px}#hp.low .bar i{background:#ff5a36}#hp.low{animation:beat .7s infinite alternate}@keyframes beat{to{opacity:.55}}
+#guns{position:absolute;left:calc(14px + var(--l));bottom:calc(22px + var(--b));display:flex;gap:6px}
+#guns button{min-height:52px;padding:0 10px;border-radius:12px;background:rgb(29 26 23/.55);font-weight:600;font-size:14px}#guns .lit{background:var(--ivory);color:var(--ink);text-shadow:none}
+#right{position:absolute;right:calc(16px + var(--r));bottom:calc(20px + var(--b));display:grid;grid-template-columns:auto auto;gap:12px;justify-items:end;align-items:end}
+#right button{border-radius:50%;font-weight:600;display:grid;place-items:center;background:rgb(29 26 23/.55)}
+#aim,#reload{width:62px;height:62px;font-size:14px}#aim.lit{background:var(--ivory);color:var(--ink);text-shadow:none}
+#fire{width:96px;height:96px;background:conic-gradient(var(--yellow) calc(var(--load,1)*360deg),rgb(29 26 23/.6) 0)!important;color:var(--ivory)}
+#fire span{width:80px;height:80px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-size:20px}#fire.down span{background:#a82209;scale:.94}
+#ammo{grid-column:1/-1;font-size:28px}
+#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%}
+#cross b{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.6)}
+#cross::before{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35);opacity:.85}
+#cross svg{position:absolute;inset:-4px;opacity:0;stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 1px #000)}
+#cross[data-hit=hit] svg,#cross[data-hit=crit] svg,#cross[data-hit=block] svg,#cross[data-hit=bolt] svg{animation:mark .22s}#cross[data-hit=crit] svg{stroke:var(--yellow);scale:1.25}#cross[data-hit=block] svg{stroke:#9fb0b8;scale:.7}
+@keyframes mark{from{opacity:1}60%{opacity:1}to{opacity:0}}
+#arrows{position:absolute;left:50%;top:50%}#arrows i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;opacity:0;background:var(--ivory);clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%)}#arrows .hot{background:#ff4a22}
+#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at var(--side,50%) 50%,rgb(217 40 10/.75),transparent 65%),radial-gradient(circle,transparent 45%,rgb(180 20 0/.7))}#hurt.on{animation:hurt .5s}@keyframes hurt{from{opacity:1}to{opacity:0}}
+#banner{position:absolute;left:0;right:0;top:23%;text-align:center;padding:0 24px;opacity:0;transition:opacity .25s}#banner.on{opacity:1}#banner .big{font-size:clamp(44px,13vw,76px)}#b-sub{font-weight:600;text-wrap:balance}
+#toast{position:fixed;left:50%;top:calc(50% + 78px);translate:-50% 0;width:max-content;max-width:86vw;text-align:center;padding:10px 16px;border-radius:12px;background:var(--ink);color:var(--ivory);font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
+#combo{position:absolute;left:0;right:0;top:calc(50% + 40px);text-align:center;font-weight:600;font-size:18px;opacity:0}#combo.pop{animation:pop 1s}@keyframes pop{0%{opacity:0;scale:.7}15%{opacity:1;scale:1.1}30%{scale:1}75%{opacity:1}to{opacity:0}}
+@media(orientation:landscape){#boss{top:calc(14px + var(--t))}#banner{top:14%}}
+@media(max-width:374px){#guns button{padding:0 7px;font-size:13px}}
+@media(orientation:portrait){#guns{flex-direction:column;align-items:stretch}#guns button{min-height:44px;text-align:left}#hp{bottom:calc(182px + var(--b))}}
+</style>
+<div id="pad"></div>
+<section id="hud" aria-label="Game">
+  <div id="hurt"></div>
+  <div id="tl"><div class="big" id="score">0</div><span id="wave">Wave 1</span>, <span id="left"></span></div>
+  <button id="pause" aria-label="Pause"></button>
+  <div id="boss" hidden><span id="bossname"></span><div class="bar"><i id="bossbar"></i></div></div>
+  <div id="arrows"></div>
+  <div id="cross"><svg viewBox="0 0 52 52"><path d="M8 8l10 10M44 8L34 18M8 44l10-10M44 44L34 34"/></svg><b></b></div>
+  <div id="combo"></div>
+  <div id="banner"><div class="big" id="b-title"></div><div id="b-sub"></div></div>
+  <div id="hp"><span class="big" id="health">100</span><div class="bar"><i id="hbar"></i></div></div>
+  <div id="guns"></div>
+  <div id="right"><div class="big" id="ammo"></div><button id="aim">Aim</button><button id="reload">Reload</button><span></span><button id="fire"><span>Fire</span></button></div>
+</section>
+
+<style>
+#paused,#upgrade,#over{justify-content:center;gap:12px;background:rgb(217 51 15/.94);align-items:center;overflow:auto}
+#paused>*,#upgrade>*,#over>*{width:min(100%,420px)}
+#paused h2,#upgrade h2,#over h2{font-size:clamp(44px,13vw,68px);margin-bottom:8px}
+#paused .plain{text-align:center}
+#upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
+#over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
+</style>
+<section id="paused" class="screen"><h2>Paused</h2><button id="resume" class="main">Keep playing</button><button id="centre" class="plain">Make this way the front</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quit" class="plain">Leave game</button></section>
+<section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
+<section id="over" class="screen"><h2 id="o-title">You went down</h2>
+  <dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
+  <button id="again" class="main">Play again</button><button id="home" class="plain">Back to start</button></section>
+<div id="toast" role="status"></div>
+
+<style>
+#menu{padding-inline:6vw;background:linear-gradient(90deg,#280d0577,transparent 65%);overflow:auto}
+#menu .row{gap:0 12px}#menu .main{background:#ffce37;border-radius:6px}
+#menu .plain{border-bottom:1px solid #fff6}#menu small{margin-top:14px;font-size:12px}
+#menu h1{text-transform:uppercase;letter-spacing:-.045em}
+#paused{justify-content:safe center}#paused label{text-align:center}#height{vertical-align:middle;accent-color:#fc3}
+.mirror #right,.mirror #guns,.mirror #hp{transform:scaleX(-1)}
+.mirror #right>*,.mirror #guns>*,.mirror #hp>*{transform:scaleX(-1)}
+.mirror #right{right:auto;left:16px}.mirror #guns,.mirror #hp{left:auto;right:14px}
+#right{bottom:calc(20px + var(--b) + var(--lift,0vh))}
+@media(orientation:portrait){#menu{background:linear-gradient(transparent 30%,#530f04dd 70%)}}
+@media(max-height:500px){#menu{justify-content:safe center;padding-block:8px}#menu h1{font-size:52px}#menu small{margin-top:4px}#menu p{display:none}#menu>*{max-width:55vw}}
+dialog{width:min(92vw,420px);border:0;border-radius:16px;background:#211c19;color:#fff3dc;padding:22px}dialog::backdrop{background:#180702bf}
+dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-radius:8px;padding:12px;margin:4px 0;font:inherit;color:inherit;border:none}dialog input{width:7em;letter-spacing:3px;text-transform:uppercase}#status{color:#ffce37}#preview{height:95px;display:grid;place-items:center;perspective:360px}
+#box{width:58px;height:58px;background:#ffce37;transform:rotateX(-24deg) rotateY(-35deg);transform-style:preserve-3d}
+#box:before,#box:after{content:"";position:absolute;inset:0;background:#f37b23;transform:translateX(29px) translateZ(-29px) rotateY(90deg)}
+#box:after{background:#fff0ac;transform:translateY(-29px) translateZ(-29px) rotateX(90deg)}
+#overlay{position:fixed;bottom:10%;left:5%;background:#211c19cc;padding:12px;border-radius:8px}
+</style>
+<dialog id="panel"><h2>Cube lab</h2><div id="preview"><div id="box"></div></div>
+<div id="controls"></div></dialog>
+<div id="overlay" hidden><span id="hint"></span> <button id="shift" class="plain">Move</button> · <button id="mark" class="plain">Mark</button> · <button id="exit" class="plain">Exit</button></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

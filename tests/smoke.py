@@ -1,0 +1,46 @@
+from playwright.sync_api import sync_playwright
+import os
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM","/usr/bin/chromium"),args=["--enable-unsafe-swiftshader","--use-angle=swiftshader"])
+    errors=[]
+    def open_game():
+        p=browser.new_page(viewport={"width":390,"height":844})
+        p.set_default_timeout(12000)
+        p.on("pageerror",lambda error: errors.append(str(error)))
+        p.goto("http://localhost:3000")
+        p.wait_for_function("!!window.homefrag")
+        return p
+    p=open_game()
+    p.screenshot(path="/tmp/homefrag-menu.png")
+    p.click("#range")
+    p.wait_for_function("homefrag.game.drones.length===1")
+    p.keyboard.press("Space")
+    p.wait_for_function("homefrag.game.hits>0")
+    p.click("#pause")
+    p.click("#hand")
+    p.click("#quit")
+    p.click("#practice")
+    p.wait_for_function("homefrag.game.wave===1 && !homefrag.game.range")
+    p.click("#pause")
+    p.click("#quit")
+    p.click("#lab")
+    p.get_by_text("Host",exact=True).click()
+    p.wait_for_function("document.querySelector('#status').innerText.includes('1/2')")
+    code=p.inner_text("#status")[:4]
+    q=open_game()
+    q.click("#lab")
+    q.fill("input[aria-label='Room code']",code)
+    q.get_by_text("Join",exact=True).click()
+    p.wait_for_function("document.querySelector('#status').innerText.includes('2/2')")
+    q.get_by_text("Move cube +10 cm",exact=True).click()
+    p.wait_for_function("document.querySelector('#controls').innerText.includes('10 cm')")
+    q.close()
+    p.wait_for_function("document.querySelector('#status').innerText.includes('1/2')")
+    p.keyboard.press("Escape")
+    p.wait_for_function("!!navigator.serviceWorker.controller")
+    p.context.set_offline(True)
+    p.reload()
+    p.wait_for_function("!!window.homefrag")
+    assert not errors,errors
+    print("Range hit, controls, solo, pairing, movement, disconnect and offline launch passed")
+    browser.close()

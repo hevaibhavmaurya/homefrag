@@ -1,0 +1,24 @@
+{
+  "name": "homefrag",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "check": "turbo run check test build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext apps/game-server/server.ts",
+    "start": "node apps/game-server/server.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  }
+}

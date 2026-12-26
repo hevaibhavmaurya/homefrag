@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.turbo/
+.env*
+!.env.example
+
+# Licensed files that must never reach this public repo
+assets/private/
+**/*arsenal*/
+xr.js
+xr-slam.js
