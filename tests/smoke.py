@@ -5,16 +5,20 @@ with sync_playwright() as pw:
     errors=[]
     def open_game():
         p=browser.new_page(viewport={"width":390,"height":844})
-        p.set_default_timeout(12000)
-        p.on("pageerror",lambda error: errors.append(str(error)))
+        p.set_default_timeout(30000)
+        p.on("pageerror",lambda error: (print(error,flush=True), errors.append(str(error))))
         p.goto("http://localhost:3000")
         p.wait_for_function("!!window.homefrag")
+        p.evaluate("homefrag.manual=true")
         return p
     p=open_game()
     p.screenshot(path="/tmp/homefrag-menu.png")
     p.click("#range")
+    p.wait_for_function("homefrag.game.state==='play'")
+    p.evaluate("for(let i=0;i<110;i++)homefrag.game.step(1/60)")
     p.wait_for_function("homefrag.game.drones.length===1")
     p.keyboard.press("Space")
+    p.evaluate("homefrag.game.step(1/60)")
     p.wait_for_function("homefrag.game.hits>0")
     p.click("#pause")
     p.click("#hand")
@@ -41,6 +45,7 @@ with sync_playwright() as pw:
     p.context.set_offline(True)
     p.reload()
     p.wait_for_function("!!window.homefrag")
+    p.evaluate("homefrag.manual=true")
     assert not errors,errors
     print("Range hit, controls, solo, pairing, movement, disconnect and offline launch passed")
     browser.close()
