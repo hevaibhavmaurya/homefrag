@@ -1,19 +1,24 @@
 import * as T from 'three'
+import type { Shirt } from '../../../packages/tracking/shirt.ts'
+import { side } from '../../../packages/sim/duel.ts'
 import { cameraZone } from '../../../packages/tracking/identity.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
 import type { Duel, Zone } from '../../../packages/sim/duel.ts'
 import { reloadSeconds } from '../../../packages/content/index.ts'
-import { articulate } from './arsenal.ts'
+import { equipped, articulate } from './arsenal.ts'
 import { reportShot, sfx } from './audio.ts'
+import { save } from './device.ts'
 import { bindSights, meters, hurt } from './controls.ts'
 
-type Snapshot = Pick<Duel, 'players' | 'phase' | 'round' | 'winner' | 'start'> & {
+type Snapshot = Pick<Duel, 'format' | 'players' | 'phase' | 'round' | 'winner' | 'start'> & {
+  paused: boolean
   i: number
   now: number
 }
 const el = (id: string) => document.getElementById(id)!
 export function cameraDuel(
   weapon: number,
+  shirt: Shirt,
   state: () => Snapshot | null,
   send: (event: Action) => void,
   exit: (reason: string) => void,
@@ -81,14 +86,16 @@ export function cameraDuel(
     aim.classList.remove('lit')
     mark.hidden = fire.hidden = false
     aim.hidden = reload.hidden = el('meters').hidden = overlay.hidden = true
+    el('roomResult').hidden = true
     el('reticle').style.borderColor = ''
-    if (submitted && state()?.players[state()!.i].ready === 'camera') send({ type: 'leave' })
+    if (submitted && state()?.players[state()!.i]?.ready === 'camera') send({ type: 'leave' })
     exit(reason)
   }
   el('exit').onclick = () => end()
   async function start() {
+    const reduced = save.read().reduced
     const gun = window.homefrag.game.guns[weapon],
-      model = gun.g.clone()
+      model = equipped(gun.g)
     const rig = {
       model: gun.model,
       ammo: Number(gun.mag),
@@ -103,12 +110,32 @@ export function cameraDuel(
     light.position.set(-1, 3, 2)
     scene.add(model, light, new T.HemisphereLight(0xfffaff, 0xb6cada, 2.4))
     renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
+    scene.environment = window.homefrag.game.makeLight(renderer)
+    scene.environmentIntensity = 0.78
+    renderer.toneMapping = T.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.13
+    renderer.domElement.dataset.weapon = gun.model
     renderer.domElement.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none'
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    const quality = save.read().quality ?? 0
+    let ratio = Math.min(devicePixelRatio, [1.5, 1, 1.25, 1.5, 2][quality] ?? 1.5)
+    let sampleStart = 0,
+      frames = 0
+    renderer.setPixelRatio(ratio)
     renderer.setSize(innerWidth, innerHeight)
     overlay.before(renderer.domElement)
+    const rim = new T.DirectionalLight(0xc9dfff, 2.2)
+    rim.position.set(2, 1, -3)
+    const flash = new T.PointLight(0xffac58, 0, 1.4)
+    flash.position.copy(gun.muzzle)
+    model.add(flash)
+    scene.add(rim)
+    const pistol = gun.model === 'sidekick'
+    model.position.set(0.1, -0.11, -0.42)
+    void renderer.compileAsync(scene, cam).catch(() => {})
     const sample = document.createElement('canvas'),
       ctx = sample.getContext('2d', { willReadFrequently: true })!
+    let candidate = -1,
+      confirmed = -1
     let zone: Zone = 'miss',
       at = -Infinity,
       pending = false,
@@ -123,9 +150,16 @@ export function cameraDuel(
         return
       }
       pending = false
+      const m = state()
+      const index =
+        m && data.shirts?.[0] ? m.players.findIndex((p) => p.shirt === data.shirts[0]) : -1
+      const enemy =
+        m && index >= 0 && m.players[index].hp && side(m.format, index) !== side(m.format, m.i)
+      confirmed = enemy && index === candidate && data.at - at <= 350 ? index : -1
+      candidate = enemy && data.poses.length === 1 ? index : -1
       at = data.at
       seen = data.poses.length
-      zone = cameraZone(data.poses, sample.width / sample.height)
+      zone = confirmed < 0 ? 'miss' : cameraZone(data.poses, sample.width / sample.height)
     }
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
@@ -158,16 +192,20 @@ export function cameraDuel(
     fire.onlostpointercapture = fire.onpointercancel = () => (held = false)
     bindSights(aim, (on) => (ads = on))
     reload.onclick = () => send({ type: 'reload' })
-    mark.onclick = () => end()
-    mark.textContent = 'Rematch lobby'
+    mark.onclick = () => send({ type: 'again' })
+    mark.textContent = 'Play again'
     function tick(now: number) {
       if (ended) return
       const m = state()
       if (!m || innerWidth <= innerHeight)
         return end(m ? 'Rotate to landscape and join again.' : 'Disconnected. Pair again.')
       const me = m.players[m.i],
-        other = m.players[1 - m.i]
-      if ((other.ready && other.ready !== 'camera') || (started && m.phase === 'lobby'))
+        other = m.players[confirmed] ?? m.players[m.i === 0 ? 1 : 0],
+        won = side(m.format, m.winner) === side(m.format, m.i)
+      if (
+        m.players.some((p) => p.ready && p.ready !== 'camera') ||
+        (started && m.phase === 'lobby')
+      )
         return end('Match ended. Choose the same mode on both phones.')
       if (cam.aspect !== innerWidth / innerHeight) {
         cam.aspect = innerWidth / innerHeight
@@ -190,17 +228,28 @@ export function cameraDuel(
           video.videoHeight * scale,
         )
         const pixels = ctx.getImageData(0, 0, w, h).data
+        let luma = 0
+        for (let i = 0; i < pixels.length; i += 256) luma += pixels[i + 1]
+        light.intensity +=
+          0.18 * (1.4 + Math.min(2.6, (luma * 256) / pixels.length / 80) - light.intensity)
         worker!.postMessage({ pixels, w, h, at: now }, [pixels.buffer])
         pending = true
         last = now
       }
-      if (!submitted && Number.isFinite(at)) {
+      if (!submitted && !m.paused && Number.isFinite(at)) {
         clearTimeout(timeout)
         submitted = true
-        send({ type: 'ready', mode: 'camera', weapon })
+        send({ type: 'ready', mode: 'camera', weapon, shirt })
       }
-      if (submitted && now - at > 6000)
+      if (submitted && !m.paused && pending && now - last > 12000)
         return end('Detection stalled. Retry or choose Target duel.')
+      if (
+        submitted &&
+        m.phase === 'lobby' &&
+        !me.ready &&
+        m.players.some((p, i) => i !== m.i && p.shirt === shirt)
+      )
+        return end('That colour is taken. Choose another shirt.')
       if (m.phase !== 'lobby' && !started) {
         if (me.ready !== 'camera') return end('Choose the same mode on both phones.')
         started = true
@@ -209,9 +258,9 @@ export function cameraDuel(
       }
       const dt = Math.min(0.1, (now - prev) / 1000)
       prev = now
-      const live = m.phase === 'fight' && m.now >= m.start
+      const live = !m.paused && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
       const age = Math.max(0, now - at),
-        locked = age <= 300 && zone !== 'miss'
+        locked = age <= 300 && !!m.players[confirmed]?.hp && zone !== 'miss'
       const label =
         age > 300
           ? 'Scanning…'
@@ -219,26 +268,64 @@ export function cameraDuel(
             ? 'Multiple people · hold fire'
             : locked
               ? 'On target'
-              : 'Centre your friend'
-      hint.textContent = !submitted
-        ? 'Loading player detection…'
-        : m.phase === 'lobby'
-          ? 'Waiting for friend · both choose Camera 1v1'
-          : m.phase === 'over'
-            ? (m.winner === m.i ? 'Victory' : 'Defeat') + ' · ' + me.wins + ' – ' + other.wins
-            : m.phase === 'break'
-              ? m.winner === m.i
-                ? 'Round won'
-                : 'Round lost'
-              : !live
-                ? 'Round ' + m.round + ' · ' + Math.ceil((m.start - m.now) / 1000)
-                : 'Rival ' + other.hp + ' HP  ·  ' + me.wins + ' – ' + other.wins + '  ·  ' + label
+              : 'Check shirt · centre rival'
+      hint.textContent = m.paused
+        ? 'Reconnecting…'
+        : !submitted
+          ? 'Loading player detection…'
+          : m.phase === 'lobby'
+            ? 'Waiting for players · choose Camera'
+            : m.phase === 'over'
+              ? (won ? 'Victory' : 'Defeat') +
+                ' · ' +
+                me.score +
+                ' pts · +' +
+                Math.floor(me.score / 10) +
+                ' XP · ' +
+                m.players.filter((p) => p.again).length +
+                '/' +
+                m.players.length +
+                ' ready'
+              : m.phase === 'break'
+                ? won
+                  ? 'Round won'
+                  : 'Round lost'
+                : !me.hp
+                  ? 'Eliminated · spectating'
+                  : !live
+                    ? 'Round ' + m.round + ' · ' + Math.ceil((m.start - m.now) / 1000)
+                    : (locked ? other.shirt + ' · ' + other.hp + ' HP' : 'Round ' + m.round) +
+                      ' · ' +
+                      me.score +
+                      ' pts' +
+                      '  ·  ' +
+                      label
+      mark.textContent = me.again ? 'Waiting…' : 'Play again'
       mark.hidden = m.phase !== 'over'
       fire.hidden = aim.hidden = reload.hidden = !live
       el('reticle').hidden = !submitted
       el('reticle').style.borderColor = locked ? '#bdff57' : ''
       el('meters').hidden = !live
       meters(me.hp, me.ammo, gun.mag, me.reload, 500)
+      const result = el('roomResult')
+      result.hidden = m.phase !== 'over'
+      if (!result.hidden) {
+        const ranks = m.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.score - a.p.score)
+        result.textContent = ranks
+          .map(
+            ({ p, i }, k) =>
+              k +
+              1 +
+              '. ' +
+              (i === m.i ? 'You' : p.shirt) +
+              '  ' +
+              p.score +
+              ' pts · ' +
+              p.wins +
+              ' wins',
+          )
+          .join('\n')
+      }
       if (me.hp < hp) {
         hurt()
         sfx.zap(0)
@@ -255,6 +342,8 @@ export function cameraDuel(
       ) {
         send({
           type: 'fire',
+          targetIndex: locked ? confirmed : undefined,
+          shirt: locked ? other.shirt : undefined,
           zone: locked ? zone : 'miss',
           age: Math.min(10000, age),
           x: 0.5,
@@ -263,14 +352,15 @@ export function cameraDuel(
         })
         next = now + 60000 / gun.rpm
         elapsed = 0
-        kick = gun.kick
-        reportShot(gun.model)
+        kick = gun.kick * (gun.device.visible ? 0.8 : 1)
+        reportShot(gun.model, true)
       }
       tap = false
       if (me.reload && !loading) sfx.reloadOut()
       if (me.ammo > rig.ammo && live) sfx.reloadIn()
       loading = !!me.reload
       rig.ammo = me.ammo
+      flash.intensity = !reduced && elapsed < 0.04 ? 0.16 : 0
       elapsed += dt
       kick *= Math.exp(-13 * dt)
       const fraction = loading
@@ -279,9 +369,9 @@ export function cameraDuel(
       const lift = Math.sin(fraction * Math.PI) * (gun.model === 'haymaker' ? 0.21 : 1)
       zoom = T.MathUtils.clamp(zoom + ((ads && !loading ? 1 : -1) * dt * 1000) / gun.ads, 0, 1)
       model.position.set(
-        (1 - zoom) * 0.105,
-        T.MathUtils.lerp(-0.116, -gun.sight, zoom) + lift * 0.15,
-        -0.42 + kick * 0.025 - lift * 0.134,
+        (1 - zoom) * (pistol ? 0.079 : 0.105),
+        T.MathUtils.lerp(pistol ? -0.076 : -0.116, -gun.sight, zoom) + lift * 0.15,
+        (pistol ? -0.345 : -0.42) + kick * 0.025 - lift * 0.134,
       )
       model.rotation.set(
         kick * 0.075 + lift * 0.15,
@@ -289,7 +379,19 @@ export function cameraDuel(
         -0.06 * (1 - zoom) - 1.12 * lift,
       )
       articulate(rig, elapsed, fraction)
-      if (started) renderer!.render(scene, cam)
+      if (started) {
+        if (!quality && ratio > 1) {
+          if (!sampleStart) sampleStart = now
+          if (++frames >= 45) {
+            if (now - sampleStart > 1600) {
+              ratio = Math.max(1, ratio - 0.25)
+              renderer!.setPixelRatio(ratio)
+            }
+            frames = sampleStart = 0
+          }
+        }
+        renderer!.render(scene, cam)
+      }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)

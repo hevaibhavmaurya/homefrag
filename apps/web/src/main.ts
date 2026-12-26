@@ -1,3 +1,4 @@
+import { season } from '../../../packages/sim/rewards.ts'
 import field from './field.css?inline'
 const theme = document.createElement('style')
 theme.textContent = field
@@ -132,7 +133,12 @@ const game: Game = new Game($('view'), {
       record,
     })
     $('xpEarned').textContent =
-      '+' + earned + ' XP · Level ' + (1 + Math.floor(((old.xp || 0) + earned) / 500))
+      '+' +
+      earned +
+      ' XP · ' +
+      (season(save.read()).coins - season(old).coins) +
+      ' coins · Level ' +
+      (1 + Math.floor(((old.xp || 0) + earned) / 500))
     $('o-score').textContent = game.score.toLocaleString()
     $('o-wave').textContent = String(game.wave)
     $('o-kills').textContent = String(game.kills)
@@ -269,6 +275,14 @@ async function begin(wantCamera: boolean, range = false) {
 const profile = $('profile') as HTMLDialogElement
 $('career').onclick = () => {
   const { xp = 0, record = [] } = save.read()
+  const pass = season(save.read())
+  $('pass').textContent =
+    'Season 01 · ' +
+    pass.tier +
+    '/10 · ' +
+    pass.coins +
+    ' coins · ' +
+    (pass.remaining ? pass.remaining + ' XP to next tier' : 'Frost unlocked')
   $('level').textContent =
     'Level ' +
     (1 + Math.floor(xp / 500)) +
@@ -276,7 +290,7 @@ $('career').onclick = () => {
     xp +
     ' XP · ' +
     (500 - (xp % 500)) +
-    ' to next level\nSlate unlocks at 500 XP · Copper at 1,000 XP'
+    ' to next level\nEvery 10 XP earns a coin. Each tier adds 10 coins.\nTier 2 · Slate    Tier 4 · Copper    Tier 10 · Frost'
   $('history').textContent =
     'Best solo runs on this device\n' +
     (record
@@ -297,25 +311,42 @@ $('career').onclick = () => {
 }
 $('closeProfile').onclick = () => profile.close()
 $('ranks').hidden = $('enrol').hidden = location.protocol === 'file:'
-async function standings(join: boolean) {
+async function standings(join: boolean, transfer = '') {
   try {
     const response = await fetch('/career', {
       method: join ? 'POST' : 'GET',
-      headers: { 'X-Homefrag': 'career' },
+      headers: { 'X-Homefrag': 'career', ...(transfer ? { 'X-Transfer': transfer } : {}) },
     })
     if (!response.ok) throw Error()
+    if (transfer === 'issue') {
+      const data = await response.json()
+      $('leaders').textContent =
+        'Private one-time code · expires in five minutes. Enter on a new device to move online standings and sign this browser out. Local unlocks stay here.\n' +
+        data.code
+      return
+    }
     type Profile = { id: number; wins: number; points: number; games: number }
     const data: { me?: Profile; leaders: Profile[] } = await response.json()
     const line = (p: Profile) =>
       'Pilot ' + p.id + ' · ' + p.wins + ' wins / ' + p.games + ' · ' + p.points + ' pts'
+    $('transfer').hidden = !data.me
+    $('redeem').hidden = !!data.me
     $('enrol').hidden = !!data.me
     $('leaders').textContent =
       (data.me ? 'You · ' + line(data.me) : 'Join to record finished AR matches on this browser.') +
       '\n' +
       (data.leaders.map((p, i) => i + 1 + '. ' + line(p)).join('\n') || 'No ranked matches yet.')
   } catch {
-    $('leaders').textContent = 'Standings require the Homefrag server.'
+    $('leaders').textContent = transfer
+      ? 'Transfer failed. Check the code and account.'
+      : 'Standings require the Homefrag server.'
   }
+}
+$('transfer').onclick = () => void standings(true, 'issue')
+$('redeem').onclick = () => {
+  const code = window.prompt('Enter your private profile code from the other device')?.trim()
+  if (code && /^[a-f0-9]{32}$/.test(code)) void standings(true, code)
+  else if (code) $('leaders').textContent = 'Expected a 32-character code.'
 }
 $('ranks').onclick = () => void standings(false)
 $('enrol').onclick = () => void standings(true)

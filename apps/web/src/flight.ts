@@ -81,6 +81,20 @@ export class Patrol {
       this.yaw = Math.atan2(eye.x - base.x, eye.z - base.z)
       this.p.copy(base)
       this.p.y += MathUtils.clamp(eye.y - base.y - 0.12, radius + 0.24, 1.35)
+      if (map?.occupied(this.p, radius, now)) {
+        for (let k = 1; k <= 28; k++) {
+          const angle = k * 2.4,
+            r = 0.36 * Math.sqrt(k)
+          this.next.copy(this.p)
+          this.next.x += Math.cos(angle) * r
+          this.next.z += Math.sin(angle) * r
+          if (!map.occupied(this.next, radius + 0.05, now) && !map.blocked(eye, this.next, now)) {
+            this.p.copy(this.next)
+            this.home.copy(this.next).setY(base.y)
+            break
+          }
+        }
+      }
     }
     // Only the tracking system's anchor correction can move the whole world.
     this.offset.subVectors(base, this.anchor)

@@ -23,3 +23,5 @@ The following Freesound previews were published under [CC0](https://creativecomm
 Several cues and fallback sounds use Web Audio synthesis.
 
 Drone explosions use an edited excerpt from [Distant Explosion](https://freesound.org/people/VanEngelen/sounds/784660/) by VanEngelen, CC0. The recording captures a distant firework. Boss explosions layer two pitches with a synthetic low-frequency tail.
+
+The steel and leather surface maps are original AI-generated textures prepared for Homefrag. The local furniture worker uses Google's EfficientDet Lite0 model downloaded during vision setup. No footage or screenshot artwork from the reference game is included.

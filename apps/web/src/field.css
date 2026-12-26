@@ -689,3 +689,56 @@ body[data-screen='pause'] #paused {
   font-size: clamp(14px, 4vh, 20px);
   background: #121e3399;
 }
+#maps {
+  display: none;
+}
+#overlay.resting[data-mode='drone'] #maps {
+  display: flex;
+  position: absolute;
+  bottom: 8vh;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #0c2039e8;
+  padding: 10px;
+}
+#maps small {
+  width: 100%;
+  text-align: center;
+}
+#maps select,
+#maps button {
+  color: white;
+  background: #214365;
+  padding: 8px;
+  border: 1px solid #5587a4;
+}
+#panel .seats div {
+  background: linear-gradient(115deg, #244564, #112842);
+  font-weight: 600;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+#panel .seats div button {
+  display: block;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+#panel label {
+  margin-right: 14px;
+}
+#leaders {
+  user-select: text;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+}
+#pass {
+  color: var(--signal);
+}
+#overlay[data-mode='camera'] #roomResult {
+  top: 18%;
+  white-space: pre-line;
+  font-size: clamp(13px, 4vh, 24px);
+  padding: 3vh 6vw;
+  line-height: 1.4;
+}

@@ -1,12 +1,12 @@
 import { MATCH, reloadSeconds, DRONES, GUNS, buildWave } from '../content/index.ts'
 
-// Time advances only on tracked frames. One drone at a time keeps the
-// playable area near the surface selected by the player.
+// Time advances only on tracked frames. The room renderer also coordinates a flanking scout.
 export class AnchoredWaves {
   gun: (typeof GUNS)[number]
   ammo: number
   hp = 100
   score = 0
+  kills = 0
   wave = 1
   queue = buildWave(1)
   kind = this.queue.shift()!
@@ -96,6 +96,7 @@ export class AnchoredWaves {
       const armour = 'armour' in this.enemy ? this.enemy.armour : 0
       this.health = Math.max(0, this.health - Math.round(amount * (1 - armour)))
       if (!this.health) {
+        this.kills++
         this.score += this.enemy.score
         this.respawn = 1.25
       }

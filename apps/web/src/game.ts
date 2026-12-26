@@ -142,7 +142,9 @@ export class Game {
       T.BufferGeometry,
       T.MeshStandardMaterial
     >
-    receiver?.material.color.setHex([0xffffff, 0x92a18a, 0x96afc9, 0xd79863][paint] ?? 0xffffff)
+    receiver?.material.color.setHex(
+      [0xffffff, 0x92a18a, 0x96afc9, 0xd79863, 0x549aab, 0xa54945, 0xd9dfe4][paint] ?? 0xffffff,
+    )
   }
   cycleTime = 2
   reloading = 0
@@ -217,9 +219,9 @@ export class Game {
     this.resize()
   }
 
-  makeLight() {
+  makeLight(renderer = this.renderer) {
     const s = new T.Scene(),
-      g = new T.PMREMGenerator(this.renderer)
+      g = new T.PMREMGenerator(renderer)
     const m = (c: number, k: number, w: number, h: number, x: number, y: number, z: number) => {
       const o = new T.Mesh(
         new T.BoxGeometry(w, h, 0.1),
@@ -821,7 +823,8 @@ export class Game {
     let n = dmg * (crit ? 1.6 : 1)
     const blocked = d.shells && d.open < 0.4
     if (blocked) n *= DRONES.shellback.armour
-    if (crit && !blocked) this.gun.ammo = Math.min(this.magOf(this.gun), this.gun.ammo + 2)
+    if (!this.range && crit && !blocked)
+      this.gun.ammo = Math.min(this.magOf(this.gun), this.gun.ammo + 2)
     this.addScore(Math.min(n, d.hp))
     this.on.damage(h.point, n, crit && !blocked)
     d.hp -= n

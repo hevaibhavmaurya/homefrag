@@ -1,12 +1,16 @@
+import { Fx } from './fx.ts'
+import { StepScan } from '../../../packages/roommap/scan.ts'
+import { save } from './device.ts'
+import { shirts, type Shirt } from '../../../packages/tracking/shirt.ts'
 import { cameraDuel } from './cameraDuel.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
 import { bindSights, meters, roomPause, hurt } from './controls.ts'
-import { articulate } from './arsenal.ts'
+import { equipped, articulate } from './arsenal.ts'
 import { alternative } from './alternative.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import { createRoot } from 'react-dom/client'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { create } from 'zustand'
 import { io } from 'socket.io-client'
 import './menu.css'
@@ -20,11 +24,24 @@ type State = Pick<
   Duel,
   'projectiles' | 'blasts' | 'format' | 'players' | 'phase' | 'round' | 'start' | 'winner'
 > & {
+  walls: Surfaces['walls']
+  supplyAt: number
+  paused: boolean
+  swaps: number[]
   i: number
   now: number
 }
 const useDuel = create(() => ({ state: null as State | null, damage: 0 }))
-const act = (event: Action) => socket.emit('action', event)
+let tokenKey = '',
+  colour: Shirt | undefined
+const jersey = () => colour ?? shirts[useDuel.getState().state?.i ?? 0]
+const act = (event: Action) => {
+  if (socket.connected && !useDuel.getState().state?.paused)
+    socket.emit(
+      'action',
+      event.type === 'ready' ? { ...event, shirt: event.shirt ?? jersey() } : event,
+    )
+}
 let dmgTimer = 0,
   weapon = 3
 
@@ -32,8 +49,22 @@ const el = (id: string) => document.getElementById(id)!
 const panel = el('panel') as HTMLDialogElement
 const useLab = create(() => ({ code: '', count: 0, step: 0, error: '', ar: false, busy: false }))
 const update = useLab.setState
-const socket = io({ autoConnect: false, reconnection: false, timeout: 5000 })
-socket.on('duel', (state: State) => useDuel.setState({ state }))
+const socket = io({
+  autoConnect: false,
+  reconnectionAttempts: 12,
+  reconnectionDelayMax: 2000,
+  timeout: 5000,
+})
+socket.on('duel', (state: State) => {
+  const prior = useDuel.getState().state
+  if (state.phase === 'over' && prior && prior.phase !== 'over') {
+    const player = state.players[state.i]
+    const earned = Math.floor(player.score / 10)
+    save.write({ xp: (save.read().xp || 0) + earned })
+    window.dispatchEvent(new Event('roomscore'))
+  }
+  useDuel.setState({ state })
+})
 socket.on('damage', (damage: number) => {
   sfx.hit()
   if (!el('overlay').hidden)
@@ -48,20 +79,38 @@ socket.on('damage', (damage: number) => {
   clearTimeout(dmgTimer)
   dmgTimer = window.setTimeout(() => useDuel.setState({ damage: 0 }), 550)
 })
-socket.on('disconnect', () => useDuel.setState({ state: null }))
-socket.on('state', ({ code, count, step }) => update({ code, count, step, busy: false, error: '' }))
-socket.on('disconnect', () =>
-  update({ code: '', count: 0, busy: false, error: 'Disconnected. Pair again.' }),
+function dropped(error: string) {
+  tokenKey = ''
+  useDuel.setState({ state: null })
+  update({ code: '', count: 0, busy: false, error })
+  stopCamera?.()
+}
+socket.on('seat', (key) => (tokenKey = key))
+function reconnect() {
+  if (tokenKey && socket.connected) socket.emit('resume', tokenKey)
+}
+socket.on('connect', reconnect)
+socket.on('retry', () => setTimeout(reconnect, 800))
+socket.on('disconnect', () => {
+  const state = useDuel.getState().state
+  if (!socket.active || !tokenKey || !state) return dropped('')
+  useDuel.setState({ state: { ...state, paused: true } })
+  update({ error: 'Connection lost · reconnecting…' })
+})
+socket.io.on('reconnect_failed', () => dropped('Room expired. Pair again.'))
+socket.on('state', ({ code, count, step }) =>
+  update({ code, count, step, busy: !!stopCamera, error: '' }),
 )
-socket.on('connect_error', () =>
-  update({ busy: false, error: 'Pairing server unavailable. Local preview only.' }),
-)
-socket.on('denied', () => update({ busy: false, error: 'Room missing or full. Check the code.' }))
+socket.on('connect_error', () => {
+  if (!tokenKey) update({ busy: false, error: 'Pairing server unavailable. Local preview only.' })
+})
+socket.on('denied', () => dropped('Room missing or full. Check the code.'))
 function pair(code: string, format: Format = 'duel') {
   update({ busy: true, error: '' })
   if (socket.connected) socket.emit('pair', { code, format })
   else {
     socket.off('connect')
+    socket.on('connect', reconnect)
     socket.once('connect', () => socket.emit('pair', { code, format }))
     socket.connect()
   }
@@ -87,6 +136,7 @@ roomPlay.onclick = async () => {
   }
 }
 el('lab').onclick = async () => {
+  weapon = window.homefrag.game.gunIx
   panel.showModal()
   update({ ar: !!(await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false)) })
 }
@@ -97,7 +147,11 @@ function prepareCamera() {
   update({ busy: true, error: '' })
   stopCamera = cameraDuel(
     weapon,
-    () => (useLab.getState().count === 2 ? useDuel.getState().state : null),
+    jersey(),
+    () =>
+      useLab.getState().count === useDuel.getState().state?.players.length
+        ? useDuel.getState().state
+        : null,
     act,
     (reason) => {
       const wasPlaying = xrActive
@@ -113,24 +167,89 @@ function prepareCamera() {
   )
 }
 socket.on('state', ({ count }) => {
-  if (count !== 2) stopCamera?.()
+  if (count !== useDuel.getState().state?.players.length) stopCamera?.()
 })
-socket.on('disconnect', () => stopCamera?.())
+
 panel.onclose = () => {
   if (xrActive) return
   stopCamera?.()
   socket.disconnect()
+  dropped('')
   update({ code: '', count: 0, step: 0, busy: false, error: '' })
 }
+function RangeGun({ weapon }: { weapon: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const node = canvas.current!,
+      renderer = new T.WebGLRenderer({ canvas: node, alpha: true, antialias: true })
+    const gun = window.homefrag.game.guns[weapon],
+      model = equipped(gun.g)
+    const rig = {
+      model: gun.model,
+      ammo: Number(gun.mag),
+      slide: model.getObjectByName('action')!,
+      magazine: model.getObjectByName('magazine')!,
+      grip: model.getObjectByName('triggerHand')!,
+      support: model.getObjectByName('support')!,
+    }
+    const scene = new T.Scene(),
+      cam = new T.PerspectiveCamera(55, 1, 0.01, 5),
+      sun = new T.DirectionalLight(0xffecd5, 3)
+    sun.position.set(-2, 3, 2)
+    scene.add(model, sun, new T.HemisphereLight(0xffffff, 0x9bbfec, 2.8))
+    renderer.setSize(440, 440, false)
+    let fired = -1000,
+      frame = 0
+    function tick(now: number) {
+      const m = useDuel.getState().state
+      if (!m) return
+      const p = m.players[m.i]
+      if (p.ammo < rig.ammo) fired = now
+      rig.ammo = p.ammo
+      const elapsed = (now - fired) / 1000,
+        kick = Math.exp(-elapsed * 13) * gun.kick
+      const r = p.reload
+        ? T.MathUtils.clamp(1 - (p.reload - m.now) / (reloadSeconds(gun) * 1000), 0, 1)
+        : 0
+      const lift = Math.sin(Math.PI * r)
+      articulate(rig, elapsed, r)
+      model.position.set(0.105, -0.148 + 0.09 * lift, -0.42 + 0.025 * kick)
+      model.rotation.set(0.08 * kick, 0.19 + 0.35 * lift, -0.07 - lift)
+      renderer.render(scene, cam)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      renderer.dispose()
+      renderer.forceContextLoss()
+    }
+  }, [weapon])
+  return (
+    <canvas
+      aria-hidden
+      ref={canvas}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+      }}
+    />
+  )
+}
+
 function Match({ state: m }: { state: State }) {
   const damage = useDuel((s) => s.damage)
   const me = m.players[m.i],
     other = m.players[1 - m.i],
     time = m.now - m.start,
     t = target(time)
-  const live = m.phase === 'fight' && time >= 0
-  const label =
-    m.phase === 'over'
+  const live = !m.paused && m.phase === 'fight' && time >= 0
+  const label = m.paused
+    ? 'Reconnecting…'
+    : m.phase === 'over'
       ? m.winner === m.i
         ? 'Match won'
         : 'Match lost'
@@ -164,9 +283,10 @@ function Match({ state: m }: { state: State }) {
             depth: 0,
             zone: 'miss',
           })
-          sfx.chatter()
+          reportShot(GUNS[me.weapon].model)
         }}
       >
+        <RangeGun weapon={me.weapon} />
         {live && <div className="bull" style={{ left: t.x * 100 + '%', top: t.y * 100 + '%' }} />}
         <strong>{label}</strong>
         <em>{damage ? '+' + damage : ''}</em>
@@ -181,6 +301,11 @@ function Match({ state: m }: { state: State }) {
             ? 'Resupply in ' + Math.ceil((me.rescue - m.now) / 1000)
             : 'Reload'}
       </button>{' '}
+      {m.phase === 'over' && (
+        <button disabled={me.again} onClick={() => act({ type: 'again' })}>
+          {me.again ? 'Waiting…' : 'Play again'}
+        </button>
+      )}
       <button onClick={() => act({ type: 'leave' })}>
         {m.phase === 'over' ? 'Rematch lobby' : 'Leave match'}
       </button>
@@ -229,7 +354,13 @@ function launch(mode: 'cube' | 'drone' | 'room') {
 const invite = new URLSearchParams(location.search).get('join')?.match(/^[A-Z]{4}$/)?.[0] ?? ''
 if (invite) el('lab').textContent = 'Join ' + invite
 function Controls() {
+  const [, refresh] = useState(0)
   const [selected, select] = useState(weapon)
+  useEffect(() => {
+    const sync = () => select(window.homefrag.game.gunIx)
+    el('lab').addEventListener('click', sync)
+    return () => el('lab').removeEventListener('click', sync)
+  }, [])
   const m = useDuel((s) => s.state)
   useEffect(() => {
     el('preview').hidden = !location.search.includes('test=arena')
@@ -251,7 +382,7 @@ function Controls() {
           ? 'Camera 1v1 · Same room · Two phones'
           : ar
             ? 'WebXR available'
-            : 'Group matches require WebXR and depth'}
+            : 'Camera teams · Wear distinct solid colours'}
       </div>
       <p id="status">
         {error ||
@@ -326,7 +457,15 @@ function Controls() {
           {m.players.map((p, i) => (
             <div key={i}>
               {m.format.startsWith('teams') ? (i % 2 ? 'Gold' : 'Blue') : 'P' + (i + 1)}{' '}
-              {i === m.i ? '· You ' : ''}
+              {i === m.i ? '· You ' : ''} {p.shirt}
+              {m.format.startsWith('teams') &&
+                count === seats &&
+                i % 2 !== m.i % 2 &&
+                !m.players.some((x) => x.ready) && (
+                  <button onClick={() => act({ type: 'swap', seat: i })}>
+                    {m.swaps[i] === m.i ? 'Accept swap' : m.swaps[m.i] === i ? 'Requested' : 'Swap'}
+                  </button>
+                )}
               {i < count
                 ? p.ready
                   ? '✓ Ready · ' + GUNS[p.weapon].name
@@ -357,17 +496,40 @@ function Controls() {
               ))}
             </select>
           </label>
+          <label>
+            My shirt{' '}
+            <select
+              aria-label="Shirt colour"
+              disabled={busy || !!local?.ready}
+              value={jersey()}
+              onChange={(e) => {
+                colour = e.target.value as Shirt
+                refresh((n) => n + 1)
+              }}
+            >
+              {shirts.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <p>
+            Wear a different solid colour each. Select your shirt before joining. Keep bystanders
+            out of view. Similar colours can confuse detection.
+          </p>
+          {m && !m.players.some((p) => p.ready && p.ready !== 'camera') && (
+            <>
+              <button
+                id="cameraReady"
+                disabled={busy || m.players.some((p, i) => i !== m.i && p.shirt === jersey())}
+                onClick={prepareCamera}
+              >
+                {busy ? 'Starting…' : duel ? 'Ready · Camera 1v1' : 'Ready · Camera match'}
+              </button>
+              {busy && !duel && <button onClick={() => stopCamera?.()}>Cancel</button>}
+            </>
+          )}
           {duel && (
             <>
-              {(!friend?.ready || friend.ready === 'camera') && local?.ready !== 'range' && (
-                <button id="cameraReady" disabled={busy} onClick={prepareCamera}>
-                  {local?.ready === 'camera'
-                    ? 'Ready ✓'
-                    : busy
-                      ? 'Starting camera…'
-                      : 'Ready · Camera 1v1'}
-                </button>
-              )}
               {busy ? (
                 <button onClick={() => stopCamera?.()}>Cancel</button>
               ) : local?.ready === 'range' ? (
@@ -388,16 +550,16 @@ function Controls() {
               <p>
                 {local?.ready === 'range' || friend?.ready === 'range'
                   ? 'Tap the moving target to score. First to two rounds wins.'
-                  : 'Allow camera access on both phones. The countdown starts automatically. Centre your friend and tap Fire. Only play with one consenting friend in view.'}
+                  : 'Both players choose the same mode. Centre your rival and tap Fire.'}
               </p>
             </>
           )}
-          {ar && (!duel || location.search.includes('test=arena')) && (
+          {ar && !busy && !m?.players.some((p) => p.ready && p.ready !== 'room') && (
             <button onClick={() => launch('room')}>Enter depth match</button>
           )}
-          {!duel && (
+          {ar && (
             <p>
-              All players need WebXR and depth. Enter the match and mark the same floor points A and
+              For depth mode only, all phones need WebXR and depth. Mark the same floor points A and
               B in order.
             </p>
           )}
@@ -433,7 +595,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       'dom-overlay',
       ...(mode === 'room' ? ['camera-access', 'depth-sensing'] : []),
     ],
-    optionalFeatures: mode === 'room' ? ['anchors'] : ['anchors', 'depth-sensing'],
+    optionalFeatures: mode === 'room' ? ['anchors'] : ['anchors', 'depth-sensing', 'camera-access'],
     depthSensing: {
       usagePreference: ['cpu-optimized'],
       dataFormatPreference: ['luminance-alpha', 'float32'],
@@ -445,6 +607,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   panel.close()
   const renderer = new T.WebGLRenderer({ alpha: true })
   const vision = mode === 'room' ? new Vision() : undefined
+  let furniture: Vision | undefined,
+    spotted = '',
+    lastSeen = 0
   const gate = new ShotGate()
   let anchor: XRAnchor | undefined,
     place = false,
@@ -456,6 +621,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     token++
     place = false
   }
+  const stairs = new StepScan()
   const surfaces = new Surfaces(),
     inverse = new T.Matrix4(),
     worldPoint = new T.Vector3(),
@@ -490,7 +656,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   const dot = (v: T.Vector3): [number, number, number] => [v.dot(axis!), v.y, v.dot(perp)]
 
   const spec = GUNS[selected]
-  const viewGun = window.homefrag.game.guns[selected].g.clone()
+  const viewGun = equipped(window.homefrag.game.guns[selected].g)
   const rig = {
     grip: viewGun.getObjectByName('triggerHand')!,
     model: spec.model,
@@ -560,6 +726,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     axis: T.Vector3 | undefined,
     ready = false
   const frag = el('fragAR') as HTMLButtonElement
+  const effects = vision && !save.read().reduced ? new Fx(scene) : null
   const bombs = vision
     ? Array.from({ length: 6 }, () => {
         const mesh = new T.Mesh(
@@ -582,8 +749,38 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       }
     }
   }
+  const supply = el('magLabel')
+  let collecting = 0,
+    corner: [number, number, number] | undefined
+  if (vision) {
+    el('wallAR').onclick = () => {
+      const m = useDuel.getState().state
+      if (!a || !axis || !m || m.i !== 0 || m.phase !== 'lobby' || look.y > -0.12) return
+      const d = (a.y - origin.y) / look.y
+      if (d <= 0 || d > 7) return
+      const next = dot(tmp.copy(origin).addScaledVector(look, d).sub(a))
+      if (!corner) {
+        corner = next
+        el('wallAR').textContent = 'End cover'
+        return
+      }
+      const walls: [typeof next, typeof next][] = m.walls.map(({ a, b }) => [
+        [a.x, 0, a.z],
+        [b.x, 0, b.z],
+      ])
+      if (walls.length < 16) act({ type: 'cover', walls: [...walls, [corner, next]] })
+      corner = undefined
+      el('wallAR').textContent = 'Mark cover'
+    }
+    el('undoAR').onclick = () => {
+      corner = undefined
+      el('wallAR').textContent = 'Mark cover'
+      act({ type: 'cover', walls: [] })
+    }
+  }
   const loseTracking = () => {
     if (!vision) return
+    supply.hidden = el('wallAR').hidden = el('undoAR').hidden = true
     if (lastPose) act({ type: 'lost' })
     lastPose = 0
     frag.hidden = el('meters').hidden = true
@@ -591,6 +788,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   }
   const reset = () => {
     loseTracking()
+    effects?.clear()
+    corner = undefined
+    el('wallAR').textContent = 'Mark cover'
     gear?.reset()
     el('meters').hidden = true
     discard()
@@ -619,6 +819,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     el('aimAR').hidden = true
     el('aimAR').textContent = 'Aim'
     if (vision) {
+      el('wallAR').onclick = el('undoAR').onclick = null
+      supply.hidden = el('wallAR').hidden = el('undoAR').hidden = true
       frag.onclick = null
       frag.hidden = true
       frag.disabled = false
@@ -629,6 +831,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       mesh.material.dispose()
     }
     vision?.dispose()
+    furniture?.dispose()
     if (vision) act({ type: 'leave' })
     rotors(0, 0)
     overlay.hidden = true
@@ -658,6 +861,10 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       else if (axis && e.detail === 0) firing = true
     }
     mark.onclick = () => {
+      if (vision && useDuel.getState().state?.phase === 'over') {
+        act({ type: 'again' })
+        return
+      }
       if (axis) {
         reset()
         return
@@ -819,6 +1026,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           scanTime = now
           surfaces.trim(now)
           inverse.copy(proj).invert()
+          const samples: { u: number; v: number; point: T.Vector3 }[] = []
+          if (mode === 'drone' && cameraFor(view) && !furniture) furniture = new Vision(true)
+          const collect = furniture?.ready && !furniture.result && now - furniture.last >= 480
           for (let x = 1; x < 26; x++)
             for (let y = 1; y < 20; y++) {
               const u = x / 26,
@@ -832,11 +1042,40 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                   .normalize()
                   .multiplyScalar(rayDistance(d, worldPoint.dot(look)))
                   .add(origin)
+                if (collect && worldPoint.y > a.y + 0.2 && worldPoint.y < a.y + 1.6)
+                  samples.push({ u, v, point: worldPoint.clone() })
+                stairs.sample(worldPoint, origin, a.y, look)
                 if (mode !== 'drone' || worldPoint.y > a.y + 0.1) surfaces.observe(worldPoint, now)
               }
             }
+          if (collect && samples.length) {
+            const generation = token,
+              floor = a.y
+            furniture!.detect(renderer, view, now, (objects) => {
+              if (token !== generation || performance.now() - now > 850) return
+              for (const box of objects) {
+                const inside = samples.filter(
+                  (s) =>
+                    Math.abs(s.u - box.x - box.width / 2) < 0.32 * box.width &&
+                    Math.abs(s.v - box.y - box.height / 2) < 0.32 * box.height,
+                )
+                if (inside.length < 4) continue
+                spotted = box.name
+                lastSeen = now
+                // Fill only under observed furniture surfaces. No geometry is
+                // inferred for a wall-mounted display or outside the box.
+                if (box.name === 'tv') continue
+                for (const { point } of inside) {
+                  if (point.y - floor > 1.25) continue
+                  for (let y = floor + 0.12; y < point.y - 0.1; y += 0.1)
+                    surfaces.observe({ x: point.x, y, z: point.z }, now)
+                }
+              }
+            })
+          }
+          stairs.finish(now)
         }
-        const unsafe = gear?.unsafe(origin, now)
+        const unsafe = stairs.warning(now) || gear?.unsafe(origin, now)
         if (now < safeAfter || unsafe) {
           loseTracking()
           hold.visible = false
@@ -933,7 +1172,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           meters(waves.hp, waves.ammo, spec.mag, waves.reload)
           if (!waves.hp) hold.visible = false
           report = waves.hp
-            ? 'Wave ' +
+            ? (spotted && now - lastSeen < 1600 ? spotted + ' · ' : '') +
+              'Wave ' +
               waves.wave +
               ' · ' +
               (waves.reload ? 'Reloading' : waves.reserve + ' spare') +
@@ -949,7 +1189,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
               (drone.g.visible && waves.attack < enemy.charge ? ' · Incoming!' : '')
             : 'Run over · ' + waves.score + ' pts'
         }
-        if (vision && now >= safeAfter) {
+        if (vision && !unsafe && now >= safeAfter) {
           const { state: m, damage } = useDuel.getState()
           const me = m?.players[m.i]
           const index = m
@@ -961,10 +1201,40 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             lastPose = now
           }
           const enemy = other?.pose
-          const active = m && me && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
+          const active =
+            m && !m.paused && me && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
           frag.hidden = !active
           el('meters').hidden = !m || m.phase !== 'fight'
           if (m && me) {
+            mark.textContent = m.phase === 'over' ? (me.again ? 'Waiting…' : 'Play again') : 'Reset'
+            el('wallAR').hidden = el('undoAR').hidden =
+              m.i !== 0 || m.phase !== 'lobby' || !me.ready
+            surfaces.walls = m.walls.map((w) => {
+              const toWorld = (p: typeof w.a) =>
+                a!.clone().addScaledVector(axis!, p.x).addScaledVector(perp, p.z)
+              return { a: toWorld(w.a), b: toWorld(w.b), height: w.height }
+            })
+            tmp.copy(a).addScaledVector(axis, 0.56)
+            tmp.y += 0.14
+            ndc.copy(tmp).applyMatrix4(proj)
+            supply.hidden =
+              !active ||
+              m.now < m.supplyAt ||
+              Math.abs(ndc.z) > 1 ||
+              Math.abs(ndc.x) > 0.92 ||
+              Math.abs(ndc.y) > 0.9 ||
+              surfaces.blocked(origin, tmp, now)
+            supply.style.left = 50 + ndc.x * 50 + '%'
+            supply.style.top = 50 - ndc.y * 50 + '%'
+            supply.textContent = '▥ ' + me.spare + ' spare'
+            collecting =
+              !supply.hidden && Math.hypot((ndc.x * innerWidth) / innerHeight, ndc.y) < 0.12
+                ? collecting + dt
+                : 0
+            if (collecting > 0.38) {
+              act({ type: 'pickup' })
+              collecting = 0
+            }
             meters(me.hp, me.ammo, spec.mag, me.reload, 500)
             if (me.hp < previousHp) {
               sfx.zap(0)
@@ -983,9 +1253,12 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                 mesh.visible = !surfaces.blocked(origin, mesh.position, now)
               }
             }
+            effects?.update(dt, a.y + 0.02, surfaces, now)
             for (const blast of m.blasts) {
               if (blast.at <= seenBlasts || m.now - blast.at > 500) continue
               tmp.copy(a).addScaledVector(axis, blast.p.x).addScaledVector(perp, blast.p.z)
+              tmp.y += blast.p.y
+              if (!surfaces.blocked(origin, tmp, now)) effects?.explode(tmp, 0xff9148, 1.55)
               sfx.boom(
                 tmp
                   .sub(origin)
@@ -1012,28 +1285,30 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           const live = active && enemy && m.now - enemy.at < 250
           report = !m
             ? 'Disconnected'
-            : m.phase === 'over'
-              ? side(m.format, m.winner) === side(m.format, m.i)
-                ? 'Victory'
-                : 'Defeat'
-              : !live
-                ? m.phase === 'lobby'
-                  ? me?.mismatch
-                    ? 'Marks differ · Reset and match the same A and B'
-                    : 'Waiting for calibration'
-                  : !me?.hp
-                    ? 'Eliminated · waiting for next round'
-                    : m.phase === 'break'
-                      ? 'Round complete'
-                      : 'Scan for a clear opponent · ' + me.hp + ' HP'
-                : me.hp +
-                  ' HP · ' +
-                  me.ammo +
-                  ' rounds · ' +
-                  me.wins +
-                  '–' +
-                  other!.wins +
-                  (damage ? ' · +' + damage : '')
+            : m.paused
+              ? 'Reconnecting…'
+              : m.phase === 'over'
+                ? side(m.format, m.winner) === side(m.format, m.i)
+                  ? 'Victory · ' + me?.score + ' pts'
+                  : 'Defeat · ' + me?.score + ' pts'
+                : !live
+                  ? m.phase === 'lobby'
+                    ? me?.mismatch
+                      ? 'Marks differ · Reset and match the same A and B'
+                      : 'Waiting for calibration'
+                    : !me?.hp
+                      ? 'Eliminated · waiting for next round'
+                      : m.phase === 'break'
+                        ? 'Round complete'
+                        : 'Scan for a clear opponent · ' + me.hp + ' HP'
+                  : me.hp +
+                    ' HP · ' +
+                    me.ammo +
+                    ' rounds · ' +
+                    me.wins +
+                    '–' +
+                    other!.wins +
+                    (damage ? ' · +' + damage : '')
           if (live && view) {
             const [x, y, z] = enemy.p
             tmp.copy(a).addScaledVector(axis, x).addScaledVector(perp, z)
@@ -1063,6 +1338,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
               act({
                 type: 'fire',
                 targetIndex,
+                shirt: other?.shirt,
                 x: 0.5,
                 y: 0.5,
                 zone: gate.valid(generation, now, clock, surface, dist) ? zone : 'miss',
@@ -1073,7 +1349,15 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             let queued = false
             if (visible && cameraFor(view)) {
               try {
-                queued = !!vision.sample(renderer, view, now, ndc, dist, fire ? submit : undefined)
+                queued = !!vision.sample(
+                  renderer,
+                  view,
+                  now,
+                  ndc,
+                  dist,
+                  other?.shirt,
+                  fire ? submit : undefined,
+                )
               } catch {
                 vision.ready = false
                 vision.status = 'Vision unavailable'
@@ -1123,7 +1407,6 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           ' · ' +
           fps +
           ' FPS' +
-          // Only matches request camera-access, so elsewhere it would always read unavailable.
           (mode === 'room' ? ' · camera ' + (camera?.camera ? 'available' : 'unavailable') : '') +
           ' '
       }

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { makeDrone } from './models.ts'
 import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
 import { reloadSeconds } from '../../../packages/content/index.ts'
-import { articulate } from './arsenal.ts'
+import { equipped, articulate } from './arsenal.ts'
 import { sfx, reportShot, rotors } from './audio.ts'
 type Pipeline = { pipelineModule(): object }
 interface Engine {
@@ -132,7 +132,7 @@ export async function alternative(
     const patrol = new Patrol(),
       scan = new FloorScan()
     const fleet = new Map([[waves.kind, drone]])
-    const weapon = gun.g.clone()
+    const weapon = equipped(gun.g)
     const rig = {
       grip: weapon.getObjectByName('triggerHand')!,
       model: gun.model,

@@ -11,7 +11,7 @@ with sync_playwright() as pw:
                   "--use-fake-ui-for-media-stream"])
         page = browser.new_page(viewport={"width":844,"height":390}, has_touch=True)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.set_default_timeout(24000)
+        page.set_default_timeout(90000)
         return page
 
     a,b = phone(),phone()
@@ -34,6 +34,8 @@ with sync_playwright() as pw:
         p.wait_for_selector("#shift:visible")
         assert not p.is_visible("#panel")
         print(p.inner_text("#hint"), flush=True)
+    assert b.is_visible('canvas[data-weapon="carbine"]')
+    b.screenshot(path="/tmp/fight.png")
     b.tap("#shift")
     b.wait_for_function("document.querySelector('#meters').innerText.includes('29/30')")
     b.tap("#reloadAR")

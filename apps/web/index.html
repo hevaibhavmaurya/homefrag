@@ -160,7 +160,7 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 </style>
 <dialog id="panel"><h2 id="title">Squads / AR</h2><div id="preview" hidden><div id="box"></div></div>
 <div id="controls"></div></dialog>
-<div id="overlay" hidden><button id="pauseAR" hidden aria-label="Pause or resume">Ⅱ</button><i id="reticle"></i><strong hidden id="roomResult"></strong><button hidden id="undoAR" aria-label="Undo cover mark">↶</button><button hidden id="wallAR">Mark cover</button><span hidden id="guideAR"></span><span hidden id="bearing">▲</span><i id="hitAR"></i><button hidden id="cycleAR" aria-label="Change grenade">↻</button><button id="fragAR" hidden></button><span id="magLabel" hidden></span><span id="noticeAR" hidden></span><div id="meters" hidden><b></b><b></b></div><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button><button id="mark" class="plain">Mark</button><button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
+<div id="overlay" hidden><button id="pauseAR" hidden aria-label="Pause or resume">Ⅱ</button><div id="maps"><small>Align the same floor point and direction before loading</small><select id="slot" aria-label="Room layout"><option>Room 1</option><option>Room 2</option><option>Room 3</option></select><button id="saveWalls">Save cover</button><button id="loadWalls">Load cover</button><span id="mapStatus"></span></div><i id="reticle"></i><strong hidden id="roomResult"></strong><button hidden id="undoAR" aria-label="Undo cover mark">↶</button><button hidden id="wallAR">Mark cover</button><span hidden id="guideAR"></span><span hidden id="bearing">▲</span><i id="hitAR"></i><button hidden id="cycleAR" aria-label="Change grenade">↻</button><button id="fragAR" hidden></button><span id="magLabel" hidden></span><span id="noticeAR" hidden></span><div id="meters" hidden><b></b><b></b></div><span id="hint"></span> <button id="aimAR" hidden>Aim</button><button id="shift" class="plain">Move</button><button id="mark" class="plain">Mark</button><button class="plain" id="reloadAR" hidden>Reload</button> <button id="exit" class="plain">Exit</button></div>
 <style>
 #guns{display:grid;grid-template-columns:repeat(3,auto);gap:4px}
 #guns button{padding:0 7px;font-size:12px;min-height:40px;text-align:center;border-radius:7px}
@@ -305,10 +305,10 @@ body.viewing #menu{display:none}
 #profile p{white-space:pre-line;font-size:14px}#profile::backdrop{background:#030508aa}
 @media(max-height:500px){#mods{top:57px}#armoury h2{font-size:30px}#armoury{padding-block:8px}#changer{margin-bottom:5px}}
 </style>
-<dialog id="profile"><h2>Career</h2><p id="level"></p><p id="history"></p><button id="ranks">Online standings</button><button id="enrol">Join as guest</button><p id="leaders"></p><button id="closeProfile">Close</button></dialog>
+<dialog id="profile"><h2>Career</h2><strong id="pass"></strong><p id="level"></p><p id="history"></p><button id="ranks">Online standings</button><button id="enrol">Join as guest</button><button hidden id="transfer">Move profile</button><button hidden id="redeem">Use transfer code</button><p id="leaders"></p><button id="closeProfile">Close</button></dialog>
 <section id="armoury" hidden>
 <div><nav><button id="backToMenu">‹ &nbsp; Back</button><button id="switchTab">Drones</button></nav>
-<div id="mods"><button id="brake"></button><button id="paint"></button></div><header><div id="category"></div><h2 id="designation"></h2></header></div>
+<div id="mods"><button id="brake"></button><button id="paint"></button><button id="unlock"></button></div><header><div id="category"></div><h2 id="designation"></h2></header></div>
 <div id="spin" aria-label="Drag to rotate"></div>
 <footer><div id="changer"><button id="prevModel" aria-label="Previous">‹</button><label>Zoom <input id="magnify" type="range" min=".6" max="2" step=".05" value="1"></label><button id="nextModel" aria-label="Next">›</button></div>
 <div id="readout"><div id="specs"></div><button id="selectGun" class="main">Equip weapon</button></div></footer></section>

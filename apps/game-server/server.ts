@@ -2,7 +2,7 @@ import { career, finish, player } from './career.ts'
 import { Duel } from '../../packages/sim/duel.ts'
 import { action } from '../../packages/protocol/index.ts'
 import { createServer } from 'node:http'
-import { randomInt } from 'node:crypto'
+import { randomUUID, randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { Server } from 'socket.io'
@@ -49,25 +49,73 @@ const server = createServer(async (req, res) => {
 })
 const io = new Server(server, { maxHttpBufferSize: 1024 })
 const matches = new Map<string, Duel>()
+type Seat = { id: string; token: string; player?: number; expiry?: NodeJS.Timeout; swap?: number }
+const seats = new Map<string, Seat[]>()
+const pauses = new Map<string, number>()
+function sync(code: string) {
+  io.to(code).emit('state', { code, count: seats.get(code)?.length || 0, step: rooms.get(code) })
+}
 function send(code: string, now: number) {
   const match = matches.get(code)
   if (!match) return
-  const ids = io.sockets.adapter.rooms.get(code)
-  if (ids) Array.from(ids).forEach((id, i) => io.to(id).emit('duel', { ...match, i, now }))
+  const { cover, ...state } = match
+  seats.get(code)?.forEach(({ id }, i) => {
+    if (id)
+      io.to(id).emit('duel', {
+        ...state,
+        walls: cover.walls,
+        i,
+        now,
+        paused: pauses.has(code),
+        swaps: seats.get(code)?.map((s) => s.swap ?? -1),
+      })
+  })
 }
 function recordWin(code: string, match: Duel) {
   if (match.phase === 'over')
     finish(
       match,
-      Array.from(
-        io.sockets.adapter.rooms.get(code)!,
-        (id) => io.sockets.sockets.get(id)?.data.player,
-      ),
+      seats.get(code)!.map((s) => s.player),
     )
+}
+function resume(code: string) {
+  if (seats.get(code)?.some((s) => !s.id)) return
+  const since = pauses.get(code)
+  pauses.delete(code)
+  if (!since) return
+  const delta = Date.now() - since
+  const m = matches.get(code)!
+  m.start += delta
+  if (m.supplyAt) m.supplyAt += delta
+  for (const p of m.players) {
+    delete p.pose
+    if (p.reload) p.reload += delta
+    if (p.rescue) p.rescue += delta
+    if (p.cool) p.cool += delta
+  }
+  for (const shot of m.projectiles) shot.next += delta
+}
+function remove(code: string, seat: Seat) {
+  const list = seats.get(code)
+  if (!list || !list.includes(seat)) return
+  list.splice(list.indexOf(seat), 1)
+  list.forEach((s) => delete s.swap)
+  if (!list.length) {
+    rooms.delete(code)
+    matches.delete(code)
+    seats.delete(code)
+    pauses.delete(code)
+  } else {
+    matches.set(code, new Duel(matches.get(code)?.format))
+    resume(code)
+    sync(code)
+    send(code, Date.now())
+  }
 }
 setInterval(() => {
   const now = Date.now()
   for (const [code, m] of matches) {
+    if (pauses.has(code)) continue
     if (m.phase === 'fight' || m.phase === 'break') {
       m.tick(now)
       recordWin(code, m)
@@ -102,10 +150,27 @@ io.on('connection', (socket) => {
     if (++packets > 70) socket.disconnect(true)
     else next()
   })
-  const size = (id: string) => io.sockets.adapter.rooms.get(id)?.size || 0
-  function sync() {
-    io.to(code).emit('state', { code, count: size(code), step: rooms.get(code) })
-  }
+  const size = (key: string) => seats.get(key)?.length || 0
+  socket.on('resume', (token: unknown) => {
+    if (code || typeof token !== 'string') return
+    for (const [key, list] of seats) {
+      const seat = list.find((s) => s.token === token)
+      if (!seat) continue
+      if (seat.id) {
+        socket.emit('retry')
+        return
+      }
+      clearTimeout(seat.expiry)
+      seat.id = socket.id
+      code = key
+      socket.join(code)
+      resume(code)
+      send(code, Date.now())
+      sync(code)
+      return
+    }
+    socket.emit('denied')
+  })
   socket.on('pair', (input: unknown) => {
     const request = z
       .object({ code: codeSchema, format: z.enum(['duel', 'ffa3', 'ffa4', 'teams4', 'teams6']) })
@@ -125,16 +190,20 @@ io.on('connection', (socket) => {
     code = parsed.data || generate()
     if (!parsed.data) rooms.set(code, 0)
     socket.join(code)
+    if (!seats.has(code)) seats.set(code, [])
+    const token = randomUUID()
+    seats.get(code)!.push({ id: socket.id, token, player: socket.data.player })
+    socket.emit('seat', token)
     if (!matches.has(code))
       matches.set(code, new Duel(request.success ? request.data.format : 'duel'))
     send(code, Date.now())
-    sync()
+    sync(code)
   })
   socket.on('move', () => {
     if (!code || Date.now() - last < 100) return
     last = Date.now()
     rooms.set(code, ((rooms.get(code) ?? 0) + 1) % 5)
-    sync()
+    sync(code)
   })
   socket.on('action', (input: unknown) => {
     const parsed = action.safeParse(input)
@@ -142,9 +211,38 @@ io.on('connection', (socket) => {
     const event = parsed.data,
       match = matches.get(code)!,
       now = Date.now()
-    const i = Array.from(io.sockets.adapter.rooms.get(code)!).indexOf(socket.id)
+    if (pauses.has(code)) return
+    const list = seats.get(code)!
+    const i = list.findIndex((s) => s.id === socket.id)
     if (i < 0 || i >= match.players.length) return
-    if (event.type === 'ready') match.ready(i, event.mode, event.weapon, now, event.baseline)
+    if (
+      event.type === 'swap' &&
+      match.format.startsWith('teams') &&
+      match.phase === 'lobby' &&
+      !match.players.some((p) => p.ready)
+    ) {
+      const j = event.seat
+      if (!list[j] || j % 2 === i % 2) return
+      list[i].swap = j
+      if (list[j].swap === i) {
+        ;[list[i], list[j]] = [list[j], list[i]]
+        list.forEach((s) => delete s.swap)
+      }
+    }
+    if (event.type === 'again') match.again(i, now)
+    if (event.type === 'pickup') match.pickup(i, now)
+    if (
+      event.type === 'cover' &&
+      i === 0 &&
+      match.players[i].ready === 'room' &&
+      match.phase === 'lobby'
+    ) {
+      match.cover.clear()
+      for (const [[x, , z], [u, , v]] of event.walls)
+        match.cover.addWall({ x, y: 0, z }, { x: u, y: 0, z: v })
+    }
+    if (event.type === 'ready')
+      match.ready(i, event.mode, event.weapon, now, event.baseline, event.shirt)
     if (event.type === 'lost') delete match.players[i].pose
     if (event.type === 'frag') match.frag(i, now)
     if (event.type === 'leave') matches.set(code, new Duel(matches.get(code)?.format))
@@ -163,17 +261,21 @@ io.on('connection', (socket) => {
     }
     send(code, now)
   })
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
     clearTimeout(idle)
     if (!code) return
-    if (!size(code)) {
-      rooms.delete(code)
-      matches.delete(code)
-    } else {
-      matches.set(code, new Duel(matches.get(code)?.format))
-      sync()
+    const seat = seats.get(code)?.find((s) => s.id === socket.id)
+    if (!seat) return
+    if (
+      socket.disconnected &&
+      reason !== 'client namespace disconnect' &&
+      reason !== 'server namespace disconnect'
+    ) {
+      seat.id = ''
+      if (!pauses.has(code)) pauses.set(code, Date.now())
+      seat.expiry = setTimeout(() => remove(code, seat), 25000)
       send(code, Date.now())
-    }
+    } else remove(code, seat)
   })
 })
 server.listen(Number(process.env.PORT || 3000))

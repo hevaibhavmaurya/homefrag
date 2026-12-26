@@ -1,3 +1,4 @@
+import { shirt } from '../../../packages/tracking/shirt.ts'
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 async function start() {
   const files = await FilesetResolver.forVisionTasks(self.location.origin + '/vision', true)
@@ -14,7 +15,11 @@ async function start() {
   }) => {
     const { pixels, at, w, h } = data
     const result = vision.detectForVideo(new ImageData(pixels, w, h), at)
-    self.postMessage({ at, poses: result.landmarks })
+    self.postMessage({
+      at,
+      poses: result.landmarks,
+      shirts: result.landmarks.map((body) => shirt(body, pixels, w, h)),
+    })
   }
   self.postMessage({ ready: true })
 }

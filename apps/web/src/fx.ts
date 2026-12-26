@@ -1,4 +1,5 @@
 // Explosions, tracers and flashes. Everything is pooled so nothing is created mid-fight.
+import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import * as T from 'three'
 import { glowSprite, MAT } from './models.ts'
 
@@ -159,7 +160,7 @@ export class Fx {
     }
   }
 
-  update(dt: number, floor = -1.42) {
+  update(dt: number, floor = -1.42, map?: Surfaces, now = 0) {
     let dirty = false
     this.shards.forEach((p, i) => {
       if (p.life <= 0) return
@@ -170,7 +171,17 @@ export class Fx {
         return
       }
       p.v.y -= 9.81 * dt
-      p.p.addScaledVector(p.v, dt)
+      if (map) {
+        const steps = Math.min(8, Math.max(1, Math.ceil((p.v.length() * dt) / 0.06)))
+        for (let j = 0; j < steps; j++) {
+          v.copy(p.p).addScaledVector(p.v, dt / steps)
+          if (map.occupied(v, 0.014, now)) {
+            p.v.multiplyScalar(-0.32)
+            break
+          }
+          p.p.copy(v)
+        }
+      } else p.p.addScaledVector(p.v, dt)
       if (p.p.y < floor) {
         p.p.y = floor
         p.v.y *= -0.35

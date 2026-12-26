@@ -1,22 +1,99 @@
 import * as T from 'three'
 import { Parts, stencil, steel, rubber, carbon, iron, brass } from './fabrication.ts'
 type Model = (typeof import('../../../packages/content/index.ts').GUNS)[number]['model']
-const khaki = 0x907c57,
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+
+export function equipped(source: T.Group) {
+  const model = clone(source) as T.Group
+  model.visible = true
+  model.position.setScalar(0)
+  model.rotation.set(0, 0, 0)
+  model.scale.setScalar(1)
+  return model
+}
+
+// Weight each padded finger along its curved centreline. Keep the joint
+// transforms local so left and right hands can grip independently.
+function bendable(group: T.Group, curve: T.CatmullRomCurve3) {
+  const mesh = group.children[0] as T.Mesh
+  const geo = mesh.geometry,
+    pos = geo.attributes.position
+  const joints = [0, 0.41, 0.73].map((t) => curve.getPoint(t))
+  const bones = joints.map((p, i) => {
+    const bone = new T.Bone()
+    bone.position.copy(p)
+    if (i) bone.position.sub(joints[i - 1])
+    return bone
+  })
+  bones[0].add(bones[1])
+  bones[1].add(bones[2])
+  const indices = new Uint16Array(pos.count * 4),
+    weights = new Float32Array(pos.count * 4)
+  const samples = curve.getPoints(24),
+    v = new T.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i)
+    let nearest = 0
+    for (let j = 1; j < samples.length; j++)
+      if (v.distanceToSquared(samples[j]) < v.distanceToSquared(samples[nearest])) nearest = j
+    const t = nearest / 24
+    const k = t < 0.57 ? 0 : 1,
+      center = k ? 0.73 : 0.41
+    const f = T.MathUtils.smoothstep(t, center - 0.14, center + 0.14)
+    indices.set([k, k + 1], 4 * i)
+    weights.set([1 - f, f], 4 * i)
+  }
+  geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
+  geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  const skin = new T.SkinnedMesh(geo, mesh.material)
+  skin.add(bones[0])
+  skin.bind(new T.Skeleton(bones))
+  skin.position.copy(group.position).negate()
+  skin.frustumCulled = false
+  group.clear().add(skin)
+}
+function flex(digit: T.Object3D, angle: number) {
+  const bones = (digit.children[0] as T.SkinnedMesh).skeleton.bones
+  bones[1].rotation.y = angle
+  bones[2].rotation.y = angle * 0.68
+}
+const khaki = 0x504f49,
   nylon = 0x353d45,
   black = 0x101316
 const gloves = new Map<boolean, T.Group>()
 function hand(support: boolean) {
   const cached = gloves.get(support)
-  if (cached) return cached.clone()
+  if (cached) return clone(cached) as T.Group
   const hand = new T.Group(),
     soft = new Parts(),
     hard = new Parts()
+  let pathCurve: T.CatmullRomCurve3
   const s = support ? -1 : 1
   // Swept padded fingers. Each joint is defined on the grip's curved surface.
   function pad(path: number[][], radius: number, col: number) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-    const geo = new T.TubeGeometry(curve, 12, radius, 9)
+    pathCurve = curve
+    const geo = new T.TubeGeometry(curve, 20, radius, 12)
+    const coords = geo.attributes.position,
+      v = new T.Vector3()
+    for (let i = 0; i < coords.count; i++) {
+      const t = geo.attributes.uv.getX(i)
+      const taper =
+        1 -
+        0.14 * t -
+        0.08 * Math.exp(-(((t - 0.41) / 0.04) ** 2)) -
+        0.06 * Math.exp(-(((t - 0.73) / 0.035) ** 2))
+      v.fromBufferAttribute(coords, i).lerp(curve.getPointAt(t), 1 - taper)
+      coords.setXYZ(i, v.x, v.y, v.z)
+    }
+    geo.computeVertexNormals()
     soft.add(geo, col)
+    // The leather piping follows the same skin weights as the finger.
+    const seam = curve
+      .getSpacedPoints(12)
+      .map((p) => [p.x, p.y + radius * 0.55, p.z + radius * 0.78])
+    soft.cable(seam, 0.00072, 0x161a1d)
+    for (let j = 1; j < 11; j += 2) soft.link(seam[j], seam[j + 1], 0.0004, 0x756d5e)
     for (const t of [0, 1]) {
       const q = curve.getPoint(t)
       soft.add(new T.SphereGeometry(radius, 10, 6), col, q.x, q.y, q.z)
@@ -25,7 +102,33 @@ function hand(support: boolean) {
   const palm = soft.add(new T.SphereGeometry(1, 18, 12), nylon, 0.03 * s, -0.043, 0.012)
   palm.scale.set(0.027, 0.055, 0.05)
   palm.rotation.x = 0.28
-  soft.link([s * 0.03, -0.055, 0.022], [s * 0.065, -0.112, 0.108], 0.041, nylon, 0.048)
+  const cuff = new T.CylinderGeometry(0.037, 0.046, 0.115, 32, 24)
+  const points = cuff.attributes.position
+  for (let i = 0; i < points.count; i++) {
+    const y = points.getY(i),
+      x = points.getX(i),
+      z = points.getZ(i)
+    const wrinkle = 1 + 0.032 * Math.sin(260 * y + 80 * x) + 0.021 * Math.sin(410 * y + 58 * z)
+    points.setXYZ(i, x * wrinkle, y, z * wrinkle * 0.95)
+  }
+  cuff.computeVertexNormals()
+  const bridge = soft.add(cuff, 0x333435, 0.048 * s, -0.081, 0.065)
+  bridge.quaternion.setFromUnitVectors(
+    new T.Vector3(0, 1, 0),
+    new T.Vector3(-s * 0.035, 0.057, -0.086).normalize(),
+  )
+  for (const edge of [-1, 1]) {
+    const stitch = soft.cable(
+      [
+        [0.032 * s + edge * 0.016, -0.028, 0.044],
+        [0.041 * s + edge * 0.022, -0.049, 0.078],
+        [0.055 * s + edge * 0.026, -0.078, 0.104],
+      ],
+      0.0009,
+      0x838078,
+    )
+    stitch.name = 'seam'
+  }
   // A tapered cloth sleeve with asymmetric folds and a stitched seam.
   const wrist = new T.Vector3(s * 0.065, -0.112, 0.108)
   const elbow = new T.Vector3(s * (support ? 0.38 : 0.19), support ? -0.54 : -0.32, 0.44)
@@ -82,7 +185,7 @@ function hand(support: boolean) {
     finger.name = 'digit' + i
     finger.position.set(0.038 * s, y, z)
     soft.finish(finger, true)
-    finger.children[0].position.copy(finger.position).negate()
+    bendable(finger, pathCurve!)
     hand.add(finger)
     hard.box(0.013, 0.014, 0.023, carbon, 0.047 * s, y, -0.004 + z, 0.005).rotation.z = 0.14 * s
     hard.box(0.007, 0.007, 0.015, iron, 0.053 * s, y, -0.004 + z, 0.002)
@@ -97,11 +200,20 @@ function hand(support: boolean) {
     0.014,
     nylon,
   )
+  const reinforcement = soft.add(
+    new T.SphereGeometry(1, 18, 12),
+    0x1b1e20,
+    0.006 * s,
+    -0.012,
+    0.053,
+  )
+  reinforcement.scale.set(0.021, 0.011, 0.005)
+  reinforcement.rotation.z = -s * 0.55
   const thumb = new T.Group()
   thumb.name = 'thumb'
   thumb.position.set(0.035 * s, -0.049, 0.037)
   soft.finish(thumb, true)
-  thumb.children[0].position.copy(thumb.position).negate()
+  bendable(thumb, pathCurve!)
   hand.add(thumb)
   const padMesh = hard.box(0.017, 0.064, 0.051, carbon, 0.045 * s, -0.049, 0.033, 0.007)
   padMesh.rotation.x = 0.26
@@ -118,7 +230,7 @@ function hand(support: boolean) {
   hard.box(0.029, 0.009, 0.036, carbon, s * 0.072, -0.074, 0.121, 0.003).rotation.x = 0.45
   soft.finish(hand, true)
   hard.finish(hand)
-  gloves.set(support, hand)
+  gloves.set(support, clone(hand) as T.Group)
   return hand
 }
 function optic(p: Parts, scope: boolean) {
@@ -208,6 +320,16 @@ export function makeGun(id: Model) {
   )
   if (pistol) {
     bolt.box(0.036, 0.038, 0.207, iron, 0, 0.013, -0.071, 0.005)
+    stencil(slide, 'HF   17   /   9', 0.058, -0.0182, 0.014, -0.082).rotation.y = -Math.PI / 2
+    bolt.box(0.017, 0.003, 0.043, steel, 0.004, 0.031, -0.048, 0.001)
+    bolt.box(0.012, 0.002, 0.034, carbon, 0.004, 0.032, -0.048, 0.001)
+    bolt.box(0.024, 0.018, 0.003, iron, 0, 0.011, 0.035, 0.002)
+    bolt.tube(0.003, 0.002, steel, 0, 0.014, 0.037, 16)
+    for (const s of [-1, 1]) {
+      bolt.box(0.002, 0.003, 0.139, steel, 0.0175 * s, 0.027, -0.075, 0.0008)
+      for (let i = 0; i < 5; i++)
+        bolt.box(0.037, 0.021, 0.002, carbon, 0, 0.011, -0.13 - i * 0.005).rotation.x = -0.18
+    }
     bolt.box(0.033, 0.03, 0.004, rubber, 0, 0.012, 0.033, 0.004)
     for (let i = 0; i < 6; i++)
       bolt.box(0.037, 0.025, 0.0025, carbon, 0, 0.013, 0.022 - i * 0.005).rotation.x = -0.18
@@ -228,6 +350,9 @@ export function makeGun(id: Model) {
     p.tube(0.019, 0.21, iron, 0, 0.003, 0.152)
     for (let i = 0; i < 7; i++) p.tube(0.02, 0.004, carbon, 0, 0.003, 0.086 + i * 0.008)
     p.box(0.056, 0.056, 0.132, finish, 0, -0.002, 0.19, 0.01)
+    for (let j = 0; j < 9; j++)
+      p.box(0.057, 0.003, 0.0025, carbon, 0, 0.022, 0.146 + j * 0.011, 0.001)
+    p.box(0.037, 0.004, 0.109, carbon, 0, 0.026, 0.197, 0.002)
     p.box(0.052, 0.068, 0.041, finish, 0, -0.036, 0.241, 0.007).rotation.x = 0.17
     p.box(0.059, 0.119, 0.017, rubber, 0, -0.033, 0.264, 0.005)
     p.link([0, -0.074, 0.236], [0, -0.024, 0.13], 0.013, finish)
@@ -358,6 +483,7 @@ export function articulate(g: Rig, elapsed: number, fraction: number) {
     const press = Math.max(0, 1 - elapsed / 0.135)
     trigger.rotation.y = -0.35 + press * 0.31 - 0.43 * Math.sin(Math.PI * fraction)
     trigger.rotation.x = 0.16
+    flex(trigger, press * 0.22 - 0.17 * Math.sin(Math.PI * fraction))
   }
   const empty = g.ammo === 0
   const reach = smooth(fraction, 0.01, 0.2) * (1 - smooth(fraction, 0.76, 0.97))
@@ -367,9 +493,13 @@ export function articulate(g: Rig, elapsed: number, fraction: number) {
   for (const digit of g.support.children) {
     if (digit.name.startsWith('digit')) {
       const i = Number(digit.name[5])
-      digit.rotation.y = open * (0.74 - i * 0.07) + reach * 0.09
+      flex(digit, open * 0.46)
+      digit.rotation.y = open * (0.52 - i * 0.07) + reach * 0.09
       digit.rotation.x = open * (i - 1.5) * 0.09
-    } else if (digit.name === 'thumb') digit.rotation.y = -open * 0.48
+    } else if (digit.name === 'thumb') {
+      digit.rotation.y = -open * 0.48
+      flex(digit, -open * 0.31)
+    }
   }
   // A retained magazine follows the palm. An empty one falls clear before
   // the support hand brings the replacement up from below the frame.

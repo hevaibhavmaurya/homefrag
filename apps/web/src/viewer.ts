@@ -1,3 +1,4 @@
+import { available, season, buy, finishes, costs } from '../../../packages/sim/rewards.ts'
 import * as T from 'three'
 import { DRONES, GUNS } from '../../../packages/content/index.ts'
 import { makeDrone } from './models.ts'
@@ -42,14 +43,40 @@ export function armoury(game: Game) {
     change()
   }
   el('paint').onclick = () => {
-    kit().paint = (kit().paint + 1) % Math.min(4, 2 + Math.floor((save.read().xp || 0) / 500))
+    const paints = available(save.read())
+    kit().paint = paints[(paints.indexOf(kit().paint) + 1) % paints.length]
+    change()
+  }
+  el('unlock').onclick = () => {
+    const wallet = save.read(),
+      next = [4, 5].find((i) => !available(wallet).includes(i))
+    if (next === undefined) return
+    const purchased = buy(wallet, next)
+    if (!purchased) return
+    save.write(purchased)
+    kit().paint = next
     change()
   }
   function update() {
     el('mods').hidden = air
     if (!air) {
       el('brake').textContent = kit().brake ? 'Brake · −20% kick / +35 ms' : 'Fit muzzle brake'
-      el('paint').textContent = ['Factory', 'Olive', 'Slate', 'Copper'][kit().paint] + ' ›'
+      el('paint').textContent = finishes[kit().paint] + ' ›'
+      const wallet = save.read(),
+        next = [4, 5].find((i) => !available(wallet).includes(i))
+      const unlock = el('unlock') as HTMLButtonElement
+      unlock.hidden = next === undefined
+      if (next !== undefined) {
+        unlock.disabled = season(wallet).coins < costs[next]
+        unlock.textContent =
+          'Buy ' +
+          finishes[next] +
+          ' · ' +
+          costs[next] +
+          ' coins (' +
+          season(wallet).coins +
+          ' held)'
+      }
     }
     const spec = GUNS[index],
       kind = drones[index],

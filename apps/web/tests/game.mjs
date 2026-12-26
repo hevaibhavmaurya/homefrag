@@ -295,11 +295,127 @@ test('camera duel scores one clear rival only and rejects late detections', () =
   assert.equal(cameraZone([body], 2), 'chest')
   assert.equal(cameraZone([body, body], 2), 'miss')
   assert.equal(cameraZone([], 2), 'miss')
-  const m = duel('camera', 0)
-  assert.equal(m.fire(0, 2100, { ...hit, age: 450 }), 0)
-  assert.equal(m.fire(0, 2500, hit), 40)
+  const m = new Duel()
+  m.ready(0, 'camera', 0, 0)
+  assert.equal(m.players[0].ready, null)
+  m.ready(0, 'camera', 0, 0, undefined, 'White')
+  m.ready(1, 'camera', 0, 0, undefined, 'Blue')
+  assert.equal(m.fire(0, 2100, { ...hit, shirt: 'Blue', age: 450 }), 0)
+  assert.equal(m.fire(0, 2500, { ...hit, shirt: 'Blue' }), 40)
   assert.equal(m.players[1].hp, 460)
   const teams = new Duel('teams4')
   teams.ready(0, 'camera', 1, 0)
   assert.equal(teams.players[0].ready, null)
+})
+
+import { shirt } from '../../../packages/tracking/shirt.ts'
+import { layout, restore } from '../../../packages/roommap/layout.ts'
+import { season, buy, available } from '../../../packages/sim/rewards.ts'
+test('camera teams require a unique jersey and reject friendly or mismatched hits', () => {
+  const m = new Duel('teams4')
+  m.ready(0, 'camera', 0, 0, undefined, 'Red')
+  m.ready(1, 'camera', 0, 0, undefined, 'Red')
+  assert.equal(m.players[1].ready, null)
+  for (const [i, c] of ['Red', 'Blue', 'Yellow', 'Green'].entries())
+    m.ready(i, 'camera', 0, 0, undefined, c)
+  assert.equal(m.phase, 'fight')
+  assert.equal(m.fire(0, 2100, { ...hit, targetIndex: 2, shirt: 'Yellow' }), 0)
+  assert.equal(m.fire(0, 2500, { ...hit, targetIndex: 3, shirt: 'Blue' }), 0)
+  assert.equal(m.fire(0, 2900, { ...hit, targetIndex: 3, shirt: 'Green' }), 40)
+  assert.equal(m.players[3].hp, 460)
+})
+test('torso vote needs visible landmarks and a dominant colour', () => {
+  const body = [],
+    pixel = new Uint8ClampedArray(40000)
+  for (const [i, x, y] of [
+    [11, 0.2, 0.2],
+    [12, 0.8, 0.2],
+    [23, 0.2, 0.8],
+    [24, 0.8, 0.8],
+  ])
+    body[i] = { x, y, visibility: 1 }
+  for (let i = 0; i < 10000; i++) pixel[i * 4 + 2] = 210
+  assert.equal(shirt(body, pixel, 100, 100), 'Blue')
+  for (let i = 0; i < 5000; i++) pixel[i * 4] = 240
+  assert.equal(shirt(body, pixel, 100, 100), null)
+  body[23].visibility = 0.2
+  assert.equal(shirt(body, pixel, 100, 100), null)
+})
+test('unanimous replay preserves teams and loadouts but resets score and inventory', () => {
+  const m = duel('room', 0)
+  m.phase = 'over'
+  m.players[1].score = 900
+  m.players[1].frags = 0
+  m.again(1, 4500)
+  assert.equal(m.phase, 'over')
+  m.again(0, 5000)
+  assert.equal(m.phase, 'fight')
+  assert.equal(m.start, 7000)
+  assert.equal(m.players[1].score, 0)
+  assert.equal(m.players[1].ammo, 17)
+  assert.equal(m.players[1].frags, 1)
+})
+test('a shared magazine is granted only once and only on a fresh aim ray', () => {
+  const m = duel('room', 0)
+  for (const p of m.players) p.pose = { p: [0.56, 1.5, 0], dir: [0, -1, 0], at: 2000 }
+  m.pickup(1, 2050)
+  m.pickup(0, 2050)
+  assert.deepEqual(
+    m.players.map((p) => p.spare),
+    [34, 51],
+  )
+  m.pickup(0, 12000)
+  assert.equal(m.players[0].spare, 34)
+})
+test('saved cover follows the new origin and orientation and blocks server shots', () => {
+  const m = duel('room', 0),
+    map = new Surfaces()
+  map.addWall({ x: 2, y: 1, z: 0 }, { x: 2, y: 1, z: 2 })
+  const data = layout(map, { x: 1, y: 1, z: 1 }, { x: 1, y: 0, z: 0 })
+  assert.ok(restore(m.cover, data, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }))
+  assert.equal(restore(m.cover, [[null]], {}, {}), false)
+  m.players[0].pose = { p: [0, 1, 0], dir: [0, 0, -1], at: 2100 }
+  m.players[1].pose = { p: [0, 1, -3], dir: [0, 0, 1], at: 2100 }
+  assert.equal(m.fire(0, 2100, hit), 0)
+  assert.equal(m.players[1].hp, 500)
+})
+test('season tiers, purchases and final finish persist without duplicate charges', () => {
+  const w = { xp: 500 }
+  assert.equal(season(w).coins, 70)
+  assert.equal(buy(w, 5), null)
+  Object.assign(w, buy(w, 4))
+  assert.equal(season(w).coins, 30)
+  assert.equal(buy(w, 4), null)
+  assert.ok(available(w).includes(4))
+  assert.ok(available({ xp: 2500 }).includes(6))
+})
+import { StepScan } from '../../../packages/roommap/scan.ts'
+test('step warning needs two scans and clears after leaving the stairs', () => {
+  const scan = new StepScan()
+  const pass = (now) => {
+    for (let i = 0; i < 3; i++)
+      for (const x of [-0.2, 0, 0.2])
+        scan.sample({ x, y: 0.17 * i, z: -1 - 0.3 * i }, { x: 0, y: 1.5, z: 0 }, 0, {
+          x: 0,
+          y: 0,
+          z: -1,
+        })
+    scan.finish(now)
+  }
+  pass(50)
+  assert.equal(scan.warning(50), false)
+  pass(250)
+  assert.equal(scan.warning(250), true)
+  scan.finish(450)
+  assert.equal(scan.warning(1500), false)
+})
+
+test('room kills count lethal hits once for the three-kill magazine drop', () => {
+  const w = new AnchoredWaves(0, true)
+  for (let i = 1; i <= 3; i++) {
+    w.damage(10000)
+    w.damage(10000)
+    assert.equal(w.kills, i)
+    w.tick(1.3, false)
+  }
 })

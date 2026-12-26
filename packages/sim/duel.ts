@@ -1,4 +1,6 @@
 import { reloadSeconds, GUNS, MATCH } from '../content/index.ts'
+import type { Shirt } from '../tracking/shirt.ts'
+import { Surfaces } from '../roommap/surfaces.ts'
 import { Throw, blastDamage } from './throw.ts'
 const point = ([x, y, z]: Vec) => ({ x, y, z })
 export type Vec = [number, number, number]
@@ -24,6 +26,8 @@ export interface Fighter {
   baseline?: number
   mismatch?: boolean
   pose?: Pose
+  shirt?: Shirt
+  again?: boolean
 }
 function fresh(): Fighter {
   return {
@@ -72,6 +76,48 @@ export function opponent(
   return pick
 }
 export class Duel {
+  cover = new Surfaces()
+  supplyAt = 0
+  pickup(i: number, now: number) {
+    const p = this.players[i],
+      a = p.pose
+    if (
+      this.phase !== 'fight' ||
+      now < this.start ||
+      now < this.supplyAt ||
+      p.ready !== 'room' ||
+      !p.hp ||
+      !a ||
+      now - a.at > 250
+    )
+      return
+    const box: Vec = [0.56, 0.14, 0]
+    if (
+      !nearRay(a.p, a.dir, box, 0.24) ||
+      Math.hypot(a.p[0] - 0.56, a.p[1] - 0.14, a.p[2]) > 5 ||
+      this.cover.blocked(point(a.p), point(box), now)
+    )
+      return
+    const mag = GUNS[p.weapon].mag
+    if (p.spare >= mag * MATCH.ammoCap) return
+    p.spare = Math.min(mag * MATCH.ammoCap, p.spare + mag)
+    p.rescue = 0
+    if (!p.ammo) this.reload(i, now)
+    this.supplyAt = now + 9000
+  }
+  again(i: number, now: number) {
+    if (this.phase !== 'over') return
+    this.players[i].again = true
+    if (this.players.every((p) => p.again)) {
+      for (const p of this.players) {
+        p.again = false
+        p.score = p.wins = 0
+      }
+      this.winner = -1
+      this.round = 1
+      this.begin(now)
+    }
+  }
   players: Fighter[]
   format: Format
   constructor(format: Format = 'duel') {
@@ -102,8 +148,13 @@ export class Duel {
     this.projectiles.push({ owner: i, sim, next: now + MATCH.step * 1000 })
     player.frags--
   }
-  ready(i: number, mode: Mode, weapon: number, now: number, baseline?: number) {
-    if ((mode !== 'room' && this.format !== 'duel') || this.phase !== 'lobby' || !GUNS[weapon])
+  ready(i: number, mode: Mode, weapon: number, now: number, baseline?: number, shirt?: Shirt) {
+    if (
+      (mode === 'camera' && !shirt) ||
+      (mode === 'range' && this.format !== 'duel') ||
+      this.phase !== 'lobby' ||
+      !GUNS[weapon]
+    )
       return
     const p = this.players[i]
     if (this.players.some((x, j) => j !== i && x.ready && x.ready !== mode)) return
@@ -117,6 +168,13 @@ export class Duel {
       return
     }
     p.baseline = mode === 'room' ? baseline : undefined
+    if (
+      mode === 'camera' &&
+      shirt &&
+      this.players.some((x, j) => i !== j && x.ready && x.shirt === shirt)
+    )
+      return
+    p.shirt = shirt
     p.ready = mode
     p.weapon = weapon
     if (this.players.every((p) => p.ready === mode)) this.begin(now)
@@ -124,6 +182,7 @@ export class Duel {
   begin(now: number) {
     this.projectiles = []
     this.blasts = []
+    this.supplyAt = 0
     this.phase = 'fight'
     this.start = now + 2000
     for (const p of this.players) {
@@ -149,7 +208,7 @@ export class Duel {
     for (const shot of this.projectiles) {
       const { owner, sim } = shot
       while (sim.steps && shot.next <= now + 0.001) {
-        sim.step()
+        sim.step(this.cover, now)
         shot.next += 1000 * MATCH.step
       }
       if (sim.steps) continue
@@ -163,6 +222,7 @@ export class Duel {
         )
           continue
         const [x, y, z] = target.pose.p
+        if (this.cover.blocked(sim.p, point(target.pose.p), now)) continue
         const dmg = blastDamage(Math.hypot(x - sim.p.x, Math.max(0, sim.p.y - y), z - sim.p.z))
         if (dmg) this.damage(owner, j, now, Math.min(target.hp, dmg))
         if (this.phase !== 'fight') {
@@ -207,6 +267,7 @@ export class Duel {
       age: number
       depth: number
       seen?: number
+      shirt?: Shirt
       targetIndex?: number
     },
   ) {
@@ -224,7 +285,9 @@ export class Duel {
     const index =
       p.ready === 'room' && p.pose
         ? opponent(this.players, this.format, i, now, p.pose.p, p.pose.dir)
-        : 1 - i
+        : p.ready === 'camera'
+          ? (shot.targetIndex ?? 1 - i)
+          : 1 - i
     const other = this.players[index]
     let zone: Zone = 'miss'
     if (p.ready === 'range') {
@@ -232,7 +295,15 @@ export class Duel {
         d = Math.hypot(t.x - shot.x, t.y - shot.y)
       zone = d <= 0.042 ? 'head' : d <= 0.102 ? 'chest' : 'miss'
     } else if (p.ready === 'camera') {
-      if (shot.age <= 300 && other.ready === 'camera') zone = shot.zone
+      if (
+        shot.age <= 300 &&
+        shot.shirt &&
+        other?.ready === 'camera' &&
+        other.hp &&
+        side(this.format, i) !== side(this.format, index) &&
+        other.shirt === shot.shirt
+      )
+        zone = shot.zone
     } else if (other) {
       const a = p.pose,
         b = other.pose
@@ -240,6 +311,8 @@ export class Duel {
       const dist = Math.hypot(...a.p.map((v, i) => v - b.p[i]))
       if (
         (this.format === 'duel' || shot.targetIndex === index) &&
+        !this.cover.blocked(point(a.p), point(b.p), now) &&
+        other.shirt === shot.shirt &&
         dist >= 1.2 &&
         dist < 10 &&
         shot.age <= 250 &&

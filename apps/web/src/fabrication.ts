@@ -2,59 +2,33 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// A shared grain and abrasion field keeps the same surface finish at every level of detail.
-function finish(weave = false) {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 512
-  const g = canvas.getContext('2d')!,
-    data = g.createImageData(512, 512)
-  let seed = 11303
-  const sample = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  for (let i = 0; i < 512 * 512; i++) {
-    const x = i % 512,
-      y = i >> 9,
-      thread = ((x + y) & 15) < 8 ? x : y
-    const l = weave ? 156 + Math.sin((thread * Math.PI) / 4) * 40 + sample() * 32 : 176 + sample() * 58
-    data.data.set([l, l, l, 255], 4 * i)
-  }
-  g.putImageData(data, 0, 0)
-  if (!weave)
-    for (let i = 0; i < 1900; i++) {
-      g.strokeStyle = sample() > 0.47 ? 'rgba(255,255,255,.49)' : 'rgba(22,19,14,.24)'
-      const x = sample() * 512,
-        y = sample() * 512
-      g.lineWidth = sample() * 0.9
-      g.beginPath()
-      g.moveTo(x, y)
-      g.lineTo(x + sample() ** 6 * 90, y + sample() * 17 - 8)
-      g.stroke()
-    }
-  const texture = new T.CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = T.RepeatWrapping
+import steelUrl from './media/steel.webp'
+import leatherUrl from './media/leather.webp'
+
+function surface(url: string) {
+  const texture = new T.TextureLoader().load(url)
+  texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping
   texture.anisotropy = 4
   return texture
 }
-const grain = finish(),
-  fabric = finish(true)
+const grain = surface(steelUrl),
+  fabric = surface(leatherUrl)
 const brushed = new T.MeshStandardMaterial({
   vertexColors: true,
   map: grain,
   roughnessMap: grain,
-  roughness: 0.55,
-  metalness: 0.58,
+  roughness: 0.87,
+  metalness: 0.68,
   bumpMap: grain,
   bumpScale: 0.00025,
 })
 const cloth = new T.MeshStandardMaterial({
   vertexColors: true,
   map: fabric,
-  roughness: 0.89,
+  roughness: 0.68,
   metalness: 0.07,
   bumpMap: fabric,
-  bumpScale: 0.00045,
+  bumpScale: 0.00145,
 })
 export const rubber = 0x16191c,
   steel = 0x788188,
@@ -72,7 +46,13 @@ export class Parts {
     return o
   }
   box(w: number, h: number, d: number, c: number, x = 0, y = 0, z = 0, r = 0) {
-    return this.add(r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d), c, x, y, z)
+    return this.add(
+      r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d),
+      c,
+      x,
+      y,
+      z,
+    )
   }
   cyl(r: number, h: number, c: number, x = 0, y = 0, z = 0, n = 16, top = r) {
     return this.add(new T.CylinderGeometry(top, r, h, n), c, x, y, z)
@@ -106,7 +86,23 @@ export class Parts {
         values = new Float32Array(n * 3),
         color = new T.Color(m.userData.tint)
       for (let i = 0; i < n; i++) {
-        const ao = 0.82 + geo.attributes.normal.getY(i) * 0.16
+        if (textile) {
+          const uv = geo.attributes.uv
+          uv.setXY(i, uv.getX(i) * 0.24, uv.getY(i) * 0.37)
+        }
+        const ao = (textile ? 1.48 : 1.32) + geo.attributes.normal.getY(i) * 0.32
+        // Preserve real grain scale on the long flat faces of receivers and rails.
+        if (!textile && m.geometry.type.includes('Box')) {
+          const pos = geo.attributes.position,
+            normal = geo.attributes.normal
+          const side = Math.abs(normal.getX(i)) > 0.65,
+            top = Math.abs(normal.getY(i)) > 0.65
+          geo.attributes.uv.setXY(
+            i,
+            (side || top ? pos.getZ(i) : pos.getX(i)) * 3.5,
+            (top ? pos.getX(i) : pos.getY(i)) * 7,
+          )
+        }
         values[i * 3] = color.r * ao
         values[i * 3 + 1] = color.g * ao
         values[i * 3 + 2] = color.b * ao
@@ -120,7 +116,14 @@ export class Parts {
   }
 }
 const decals = new Map<string, T.MeshBasicMaterial>()
-export function stencil(parent: T.Group, label: string, w: number, x: number, y: number, z: number) {
+export function stencil(
+  parent: T.Group,
+  label: string,
+  w: number,
+  x: number,
+  y: number,
+  z: number,
+) {
   let mat = decals.get(label)
   if (!mat) {
     const c = document.createElement('canvas')

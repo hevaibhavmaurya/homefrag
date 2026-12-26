@@ -1,3 +1,4 @@
+import { layout, restore } from '../../../packages/roommap/layout.ts'
 import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import * as T from 'three'
 import { MATCH, reloadSeconds } from '../../../packages/content/index.ts'
@@ -13,11 +14,24 @@ const guide = document.getElementById('guideAR')!
 const bearing = document.getElementById('bearing')!
 import { Brass } from './brass.ts'
 import { Ordnance } from './ordnance.ts'
-import type { Patrol } from './flight.ts'
+import { makeDrone } from './models.ts'
+import { DRONES } from '../../../packages/content/index.ts'
+import { Patrol } from './flight.ts'
 const marker = document.getElementById('magLabel')!
 const notice = document.getElementById('noticeAR')!
 
 export class RoomGear {
+  private wing = makeDrone('gnat')
+  private flank = new Patrol()
+  private base = new T.Vector3()
+  private wingHp = 0
+  private wingWave = 0
+  private drop = new T.Vector3()
+  private lastKills = 0
+  private dropped = false
+  private wingAttack = 0
+  private anchorPoint = new T.Vector3()
+  private anchorAxis = new T.Vector3()
   private map: Surfaces
   private corner = new T.Vector3()
   private floorPoint = new T.Vector3()
@@ -135,7 +149,25 @@ export class RoomGear {
     ads: number,
     kick: number,
   ) {
+    if (this.clearance < 0.65) {
+      this.prompt('Too close to cover')
+      return null
+    }
     if (!w.shoot(false)) return null
+    const scout = this.wing.g
+    this.ray.set(origin, look)
+    const flankHit =
+      scout.visible &&
+      this.wingHp > 0 &&
+      this.ray.distanceToPoint(scout.position) <= DRONES.gnat.radius &&
+      (!visible ||
+        !w.health ||
+        this.ray.distanceToPoint(target) > w.enemy.radius ||
+        origin.distanceToSquared(scout.position) < origin.distanceToSquared(target))
+    if (flankHit) {
+      target = scout.position
+      visible = true
+    }
     const { spread, pellets, damage } = w.gun
     this.right.set(1, 0, 0).applyQuaternion(q)
     this.up.set(0, 1, 0).applyQuaternion(q)
@@ -153,15 +185,43 @@ export class RoomGear {
         .addScaledVector(this.up, Math.sin(theta) * r + kick * 0.045)
         .normalize()
       if (i === 0) this.shotVector.copy(direction)
-      if (!visible || !w.health || this.ray.distanceToPoint(target) > w.enemy.radius) continue
+      if (
+        !visible ||
+        !(flankHit ? this.wingHp : w.health) ||
+        this.ray.distanceToPoint(target) > (flankHit ? DRONES.gnat.radius : w.enemy.radius)
+      )
+        continue
       this.ray.closestPointToPoint(target, this.aimEnd)
       if (this.map.blocked(origin, this.aimEnd, now)) continue
       if (!strikes) this.shotVector.copy(direction)
       strikes++
     }
-    if (strikes) w.damage(damage * strikes)
-    this.shot(gun, local, origin, this.shotVector, target, strikes > 0, !w.health)
-    return strikes > 0
+    if (strikes && flankHit) {
+      this.flank.impact(origin, look, DRONES.gnat.radius)
+      this.hurtScout(w, damage * strikes)
+    } else if (strikes) w.damage(damage * strikes)
+    this.shot(
+      gun,
+      local,
+      origin,
+      this.shotVector,
+      target,
+      strikes > 0,
+      flankHit ? !this.wingHp : !w.health,
+    )
+    if (flankHit && strikes) sfx.hit()
+    return strikes > 0 && !flankHit
+  }
+  private hurtScout(w: AnchoredWaves, damage: number) {
+    if (!this.wingHp) return
+    this.wingHp = Math.max(0, this.wingHp - damage)
+    if (!this.wingHp) {
+      w.kills++
+      this.recordDrop(w, this.wing.g.position)
+      w.score += DRONES.gnat.score
+      this.wing.g.visible = false
+      sfx.boom(0)
+    }
   }
   private shot(
     gun: T.Object3D,
@@ -231,6 +291,44 @@ export class RoomGear {
     sfx.over()
   }
   constructor(scene: T.Scene, map: Surfaces, patrol: Patrol) {
+    const slot = document.getElementById('slot') as HTMLSelectElement
+    const status = document.getElementById('mapStatus')!
+    const key = () => 'homefrag.layout.' + slot.selectedIndex
+    slot.onchange = () => {
+      status.textContent = ''
+    }
+    document.getElementById('saveWalls')!.onclick = () => {
+      if (!map.walls.length) {
+        status.textContent = 'Mark cover first'
+        return
+      }
+      try {
+        localStorage.setItem(key(), JSON.stringify(layout(map, this.anchorPoint, this.anchorAxis)))
+        status.textContent = 'Saved ' + map.walls.length + ' walls'
+      } catch {
+        status.textContent = 'Cannot save'
+      }
+    }
+    document.getElementById('loadWalls')!.onclick = () => {
+      try {
+        if (
+          !this.anchorAxis.lengthSq() ||
+          !restore(
+            map,
+            JSON.parse(localStorage.getItem(key()) || 'null'),
+            this.anchorPoint,
+            this.anchorAxis,
+          )
+        )
+          throw Error()
+        this.marking = false
+        wall.textContent = 'Mark cover'
+        status.textContent = 'Loaded ' + map.walls.length + ' walls'
+      } catch {
+        status.textContent = 'Place a drone and select a saved room'
+      }
+    }
+    scene.add(this.wing.g)
     this.brass = new Brass(scene)
     this.ord = new Ordnance(scene)
     this.patrol = patrol
@@ -281,6 +379,7 @@ export class RoomGear {
     this.reset()
   }
   hide() {
+    this.wing.g.visible = false
     undo.hidden = wall.hidden = guide.hidden = bearing.hidden = true
     this.outline.visible = false
     this.ord.hide()
@@ -293,6 +392,11 @@ export class RoomGear {
     this.calibrated = this.marking = false
     this.guideUntil = this.wait = this.lastReload = 0
     wall.textContent = 'Mark cover'
+    this.anchorAxis.setScalar(0)
+    document.getElementById('mapStatus')!.textContent = ''
+    this.dropped = false
+    this.lastKills = 0
+    this.wingWave = this.wingHp = 0
     this.brass.clear()
     this.ord.reset()
     this.first = true
@@ -302,6 +406,16 @@ export class RoomGear {
     document.getElementById('roomResult')!.hidden = true
     this.respawn = this.message = 0
     this.fx.clear()
+  }
+  private recordDrop(w: AnchoredWaves, p: T.Vector3) {
+    if (w.kills === this.lastKills) return
+    this.lastKills = w.kills
+    if (w.kills % 3 === 0) {
+      this.drop.copy(p).sub(this.anchorPoint).setY(0)
+      this.dropped = true
+      this.respawn = w.elapsed + 0.65
+      this.hold = 0
+    }
   }
   update(
     w: AnchoredWaves,
@@ -315,12 +429,54 @@ export class RoomGear {
     firing: boolean,
     blocked?: (p: T.Vector3) => boolean,
   ) {
-    this.fx.update(dt, a.y + 0.03)
+    this.anchorPoint.copy(a)
+    this.anchorAxis.copy(axis)
+    this.recordDrop(w, target)
+    this.fx.update(dt, a.y + 0.03, this.map, performance.now())
     this.brass.tick(dt, a.y, this.map, eye, axis)
     if (!w.hp) {
       this.hide()
       this.finish(w)
       return
+    }
+    const scout = this.wing.g,
+      stats = DRONES.gnat
+    if (w.wave > 1 && this.wingWave !== w.wave) {
+      this.wingWave = w.wave
+      this.wingHp = stats.health
+      this.wingAttack = 4.6
+      this.flank.reset()
+    }
+    if (this.wingHp) {
+      this.base.copy(a).addScaledVector(axis, w.wave % 2 ? 1.12 : -1.12)
+      this.flank.update(
+        scout,
+        dt,
+        this.base,
+        axis,
+        eye,
+        stats.radius,
+        stats.drift,
+        true,
+        this.map,
+        performance.now(),
+      )
+      for (const rotor of this.wing.rotors) rotor.rotation.y += dt * 32
+      const screen = this.screen.copy(scout.position).applyMatrix4(projection)
+      scout.visible =
+        Math.abs(screen.x) < 1 &&
+        Math.abs(screen.y) < 1 &&
+        Math.abs(screen.z) < 1 &&
+        !blocked?.(scout.position) &&
+        scout.position.distanceToSquared(target) > 0.25
+      if (scout.visible) {
+        this.wingAttack -= dt
+        if (this.wingAttack <= 0) {
+          w.hp = Math.max(0, w.hp - stats.damage)
+          this.wingAttack = stats.fireEvery[0]
+          this.fx.tracer(scout.position, eye)
+        }
+      }
     }
     const left = w.reload,
       duration = reloadSeconds(w.gun)
@@ -380,7 +536,8 @@ export class RoomGear {
     }
     this.pitch = pitch
     const mag = this.mag
-    mag.position.copy(a).addScaledVector(axis, 0.56)
+    if (this.dropped) mag.position.copy(a).add(this.drop)
+    else mag.position.copy(a).addScaledVector(axis, 0.56)
     mag.position.y += 0.14
     mag.rotation.y = w.elapsed * 1.6
     const p = this.screen.copy(mag.position).applyMatrix4(projection)
@@ -394,6 +551,7 @@ export class RoomGear {
       marker.textContent = '▥  ' + distance.toFixed(1) + ' m'
       this.hold = Math.hypot((p.x * innerWidth) / innerHeight, p.y) < 0.145 ? this.hold + dt : 0
       if ((distance < 0.95 || this.hold > 0.38) && w.collect()) {
+        this.dropped = false
         this.respawn = w.elapsed + 9
         this.hold = 0
         mag.visible = false
@@ -431,6 +589,12 @@ export class RoomGear {
         this.fx,
         this.patrol,
         !!this.calm,
+        (p, kind) => {
+          if (!this.wingHp || this.map.blocked(p, scout.position, now)) return
+          const d = scout.position.distanceTo(p)
+          if (kind === 'Flash' && d < 3.5) this.wingAttack += 3
+          if (kind === 'Frag') this.hurtScout(w, Math.max(0, Math.round(300 * (1 - d / 2.5))))
+        },
       )
     )
       this.kickTime = 1

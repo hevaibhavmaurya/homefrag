@@ -55,6 +55,10 @@ export function reportShot(model: string, physical = false) {
   const weight = model === 'scope' || model === 'haymaker' ? 1 : 0.58
   tone('sine', 150, 42, 0.16, 0.26 * weight)
   noise(1850, 0.7, 0.22, 0.1 * weight, { at: 0.048, to: 260, pan: -0.3 })
+  if (physical) {
+    noise(980, 0.7, 0.13, 0.11 * weight, { at: 0.029, to: 410, pan: 0.59 })
+    noise(750, 0.6, 0.25, 0.068 * weight, { at: 0.082, to: 185, pan: -0.65 })
+  }
   if (!physical) {
     // Spent casing taps a hard surface, then settles.
     const landing = (model === 'scope' || model === 'haymaker' ? 0.69 : 0.39) + Math.random() * 0.09
