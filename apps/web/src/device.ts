@@ -1,80 +1,126 @@
 // Camera, motion sensor, screen lock and vibration, with fallbacks for each.
 import { Quaternion, Euler, Vector3, MathUtils } from 'three'
 
-const FLAT = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2) // phone upright means looking ahead
-const UP = new Vector3(0, 1, 0),
-  VIEW = new Vector3(0, 0, 1)
+const VIEW = new Vector3(0, 0, 1)
+const screenTurn = () => screen.orientation?.angle ?? window.orientation ?? 0
+const rad = MathUtils.degToRad
+type PermissionAPI = { requestPermission?: () => Promise<string> }
 
 export class Aim {
-  q
-  raw
-  seen
-  first
-  offset
-  yaw
-  pitch
-  e
-  t
-  f
-  onEvent: (ev: DeviceOrientationEvent) => void
-  constructor() {
-    this.q = new Quaternion()
-    this.raw = new Quaternion()
-    this.seen = false
-    this.first = true
-    this.offset = 0
-    this.yaw = 0
-    this.pitch = 0
-    this.e = new Euler()
-    this.t = new Quaternion()
-    this.f = new Vector3()
-    this.onEvent = (ev) => {
-      if (ev.alpha == null || ev.beta == null) return
-      this.seen = true
-      const r = MathUtils.degToRad,
-        turn = screen.orientation?.angle ?? window.orientation ?? 0
-      this.e.set(r(ev.beta), r(ev.alpha), -r(ev.gamma ?? 0), 'YXZ')
-      this.raw
-        .setFromEuler(this.e)
-        .multiply(FLAT)
-        .multiply(this.t.setFromAxisAngle(VIEW, -r(turn)))
-    }
+  q = new Quaternion()
+  raw = new Quaternion()
+  centre = new Quaternion()
+  seen = false
+  first = true
+  yaw = 0
+  pitch = 0
+  e = new Euler()
+  t = new Quaternion()
+  f = new Vector3()
+  source: 'orientation' | 'rate' | null = null
+  status = 'Touch'
+  private last = 0
+  private turn = 0
+  private epoch = 0
+  private readyAt = 0
+  private integrated = new Quaternion()
+
+  private sample(source: 'orientation' | 'rate') {
+    const angle = screenTurn()
+    this.raw.multiply(this.t.setFromAxisAngle(VIEW, -rad(angle)))
+    const reset = this.source !== source || this.turn !== angle
+    this.turn = angle
+    this.seen = true
+    this.source = source
+    this.status = source === 'orientation' ? 'Gyro on' : 'Gyro rate'
+    if (reset) this.recentre()
   }
-  // Must be called straight from a tap: iPhones refuse to ask otherwise.
+  onEvent = (ev: DeviceOrientationEvent) => {
+    if (!Number.isFinite(ev.alpha) || !Number.isFinite(ev.beta)) return
+    this.e.set(rad(ev.beta!), rad(ev.alpha!), -rad(ev.gamma ?? 0), 'YXZ')
+    this.raw.setFromEuler(this.e)
+    this.sample('orientation')
+  }
+  // Some browsers report angular velocity without a usable orientation.
+  private onRate = (ev: DeviceMotionEvent) => {
+    const rate = ev.rotationRate
+    if (this.source === 'orientation' || !rate || performance.now() < this.readyAt) return
+    if (
+      ![rate.alpha, rate.beta, rate.gamma].some((v) => Number.isFinite(v) && v !== 0) &&
+      this.source !== 'rate'
+    )
+      return
+    const dt = this.last ? MathUtils.clamp((ev.timeStamp - this.last) / 1000, 0, 0.08) : 0
+    this.last = ev.timeStamp
+    const step = (v: number | null) => (Number.isFinite(v) ? rad(v!) * dt : 0)
+    this.e.set(step(rate.beta), step(rate.gamma), step(rate.alpha), 'XYZ')
+    this.integrated.multiply(this.t.setFromEuler(this.e)).normalize()
+    this.raw.copy(this.integrated)
+    this.sample('rate')
+  }
+  stop() {
+    this.epoch++
+    window.removeEventListener('deviceorientation', this.onEvent)
+    window.removeEventListener('devicemotion', this.onRate)
+    this.integrated.identity()
+    this.raw.identity()
+    this.last = 0
+    this.source = null
+    this.seen = false
+    this.status = 'Touch'
+  }
   async start() {
-    const D = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
-      requestPermission?: () => Promise<string>
-    }
-    if (!D) return false
-    try {
-      if (D.requestPermission && (await D.requestPermission()) === 'denied') return false
-    } catch {
+    this.stop()
+    const id = this.epoch
+    const D = window.DeviceOrientationEvent as PermissionAPI | undefined
+    const M = window.DeviceMotionEvent as PermissionAPI | undefined
+    if (!window.isSecureContext) {
+      this.status = 'Needs HTTPS'
       return false
     }
-    window.removeEventListener('deviceorientation', this.onEvent)
+    if (!D && !M) {
+      this.status = 'Unavailable'
+      return false
+    }
+    this.status = 'Checking'
+    try {
+      const api = D?.requestPermission ? D : M
+      if (api?.requestPermission && (await api.requestPermission()) !== 'granted') {
+        if (id === this.epoch) this.status = 'Blocked'
+        return false
+      }
+    } catch {
+      if (id === this.epoch) this.status = 'Blocked'
+      return false
+    }
+    if (id !== this.epoch) return false
+    this.readyAt = performance.now() + 350
     window.addEventListener('deviceorientation', this.onEvent)
-    for (let i = 0; i < 12 && !this.seen; i++) await new Promise((ok) => setTimeout(ok, 100))
+    window.addEventListener('devicemotion', this.onRate)
+    for (let i = 0; i < 12 && !this.seen && id === this.epoch; i++)
+      await new Promise((ok) => setTimeout(ok, 100))
+    if (id !== this.epoch) return false
+    if (!this.seen) this.status = 'No signal'
     return this.seen
   }
   recentre() {
     this.yaw = this.pitch = 0
     this.first = true
-    this.f.set(0, 0, -1).applyQuaternion(this.raw)
-    this.offset = Math.atan2(this.f.x, -this.f.z)
+    this.centre.copy(this.raw).invert()
   }
   drag(dx: number, dy: number, zoom = 1) {
     this.yaw -= dx * 0.0042 * zoom
-    if (!this.seen) this.pitch = MathUtils.clamp(this.pitch - dy * 0.0042 * zoom, -1.2, 1.2)
+    this.pitch = MathUtils.clamp(this.pitch - dy * 0.0042 * zoom, -1.2, 1.2)
   }
   update(dt: number, target: Quaternion) {
+    this.q.setFromEuler(this.e.set(this.pitch, this.yaw, 0, 'YXZ'))
     if (this.seen) {
-      this.q.setFromAxisAngle(UP, this.offset + this.yaw).multiply(this.raw)
-      // light smoothing takes out hand shake without feeling laggy
+      this.q.multiply(this.centre).multiply(this.raw)
       if (this.first) {
         target.copy(this.q)
         this.first = false
       } else target.slerp(this.q, 1 - Math.exp(-dt * 32))
-    } else target.setFromEuler(this.e.set(this.pitch, this.yaw, 0, 'YXZ'))
+    } else target.copy(this.q)
   }
 }
 

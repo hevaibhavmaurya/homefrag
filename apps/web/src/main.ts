@@ -177,8 +177,7 @@ async function begin(wantCamera: boolean, range = false) {
       if (!(video.srcObject as MediaStream | null)?.active) usingCamera = await startCamera(video)
       else usingCamera = true
       if (!usingCamera) {
-        window.removeEventListener('deviceorientation', aim.onEvent)
-        aim.seen = false
+        aim.stop()
         $('cameraError').textContent =
           'Camera unavailable. Allow camera access and retry in an HTTPS browser, or choose Solo arena.'
         $('cameraError').hidden = false
@@ -200,7 +199,8 @@ async function begin(wantCamera: boolean, range = false) {
     $('aim').classList.remove('lit')
     keepAwake(true)
     show('play')
-    if (!motion) toast('Drag the screen to look around')
+    motionUI()
+    if (!motion) toast('Drag to aim or tap Gyro to retry')
   } finally {
     busy = false
     body.classList.remove('busy')
@@ -243,8 +243,7 @@ $('practice').onclick = () => begin(false)
 $('again').onclick = () => begin(usingCamera, game.range)
 $('home').onclick = $('quit').onclick = () => {
   wipe()
-  window.removeEventListener('deviceorientation', aim.onEvent)
-  aim.seen = false
+  aim.stop()
   game.clear()
   game.state = 'menu'
   game.guns.forEach((g) => (g.g.visible = false))
@@ -255,6 +254,50 @@ $('home').onclick = $('quit').onclick = () => {
   show('menu')
 }
 
+let previousMotion = ''
+function motionUI() {
+  if (previousMotion === aim.status) return
+  previousMotion = aim.status
+  body.classList.toggle('drag', !aim.seen)
+  $('gyro').textContent = aim.seen ? aim.status + ' · Center' : 'Gyro · ' + aim.status
+  $('gyro').dataset.ready = String(aim.seen)
+  $('gyroMode').textContent = aim.seen ? 'Use touch only' : 'Enable gyro'
+  $('motionHelp').textContent = aim.seen
+    ? 'Turn or tilt to aim. Tap the gyro indicator to recenter.'
+    : aim.status === 'Blocked'
+      ? 'Motion access blocked. Allow motion in browser settings, then retry.'
+      : aim.status === 'Checking'
+        ? 'Turn your phone slightly…'
+        : aim.status === 'Touch'
+          ? 'Drag to aim.'
+          : 'No motion data. Try a phone browser over HTTPS and allow motion access. Drag to aim meanwhile.'
+}
+async function retryMotion() {
+  if (aim.status === 'Checking') return
+  const pending = aim.start()
+  motionUI()
+  const ready = await pending
+  if (game.state === 'menu') return
+  motionUI()
+  if (game.state === 'play') toast(ready ? 'Gyro active · Turn to aim' : $('motionHelp').textContent!)
+}
+$('gyro').onclick = () => {
+  if (!aim.seen) {
+    void retryMotion()
+    return
+  }
+  aim.recentre()
+  toast('Aim centered')
+}
+$('gyroMode').onclick = () => {
+  if (!aim.seen) {
+    void retryMotion()
+    return
+  }
+  aim.stop()
+  aim.recentre()
+  motionUI()
+}
 function pause() {
   if (game.state === 'play') {
     $('session').textContent = monitor.summary()
@@ -478,6 +521,7 @@ let prev = performance.now(),
   frames = 0
 const displayModel = armoury(game)
 function tick(dt: number) {
+  motionUI()
   if (displayModel(dt)) {
     game.render()
     return

@@ -101,7 +101,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 <div id="pad"></div>
 <section id="hud" aria-label="Game">
   <div id="hurt"></div>
-  <div id="tl"><div class="big" id="score">0</div><span id="wave">Wave 1</span>, <span id="left"></span></div>
+  <div id="tl"><div class="big" id="score">0</div><span id="wave">Wave 1</span>, <span id="left"></span><button id="gyro">Gyro · Check</button></div>
   <button id="pause" aria-label="Pause"></button>
   <div id="boss" hidden><span id="bossname"></span><div class="bar"><i id="bossbar"></i></div></div>
   <div id="arrows"></div>
@@ -121,7 +121,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
 #over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
 </style>
-<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><button id="centre" class="plain">Make this way the front</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
+<section id="paused" class="screen"><h2>Paused</h2><small id="session"></small><button id="resume" class="main">Keep playing</button><button id="gyroMode" class="plain">Enable gyro</button><small id="motionHelp"></small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
 <section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
 <section id="over" class="screen"><h2 id="o-title">You went down</h2>
   <dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
@@ -206,6 +206,9 @@ body[data-screen=menu]:before{content:"";position:fixed;inset:0;opacity:.28;back
 #fire span{background:#172024dd;box-shadow:inset 0 0 0 2px #ffffff38;font-size:16px;letter-spacing:2px;text-transform:uppercase}
 #fire{background:conic-gradient(#ffbd51 calc(var(--load,1)*360deg),#13181cb0 0)!important}
 #tl,#hp{padding:6px 12px;background:linear-gradient(90deg,#10191de0,transparent);border-left:3px solid #fcb954}
+#gyro{display:block;margin-top:4px;font-size:12px;min-height:32px;padding:4px 10px;background:#172026ed;color:#ffca6e;border:1px solid currentColor;border-radius:4px}
+#gyro[data-ready=true]{color:#9aedc2}
+#motionHelp{text-align:center;font-size:13px;color:#ffe2a4}
 #tl .big{font-size:25px}#tl span{font-size:13px}
 #banner{pointer-events:none}#b-sub{font-size:14px}#menu>*{max-width:min(42vw,440px)}
 #best{color:#ffc566;font-size:13px}

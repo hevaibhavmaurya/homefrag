@@ -57,3 +57,9 @@ Use a clear, private, level space with consenting players. Keep away from stairs
 8th Wall engine © Niantic Spatial. The server serves the unmodified npm distribution on demand under /xr, including its license and warranty disclaimer at `/xr/LICENSE` at runtime. See the [distributed binary agreement](https://github.com/8thwall/engine/blob/main/LICENSE). It is separately licensed. Do not commit the binary or any private asset pack. Saira font notices are in apps/web/public/fonts/OFL.txt. The Homefrag name and logo are reserved.
 
 Run `python tests/camera.py` with Python Playwright and the server running locally to check simulated video, orientation, denial and camera cleanup. Set CHROMIUM to the executable path if needed.
+
+## Motion aiming
+
+Camera range uses video. Arena range uses the warehouse. Both use phone orientation when the browser provides it, and support drag aiming. Hold the phone at your preferred angle while starting. The first valid sample sets the center, including when readings arrive late. Tap the green gyro button to center again. Tap an amber status to retry, or pause for motion help and touch-only mode. A rate-only sensor can drift and may need periodic recentering.
+
+Open the game directly in a phone browser and allow motion access. Try the hosted HTTPS version if a local file or preview blocks sensors. Run `pnpm --filter web solo` and `python tests/gyro.py` to simulate permission denial, late sensor events and both ranges with Playwright.
