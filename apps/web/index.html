@@ -28,7 +28,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 #video{object-fit:cover;visibility:hidden;background:#000}.live #video{visibility:visible}
 [data-screen=play]{touch-action:none}
 .screen{position:fixed;inset:0;display:none;padding:calc(20px + var(--t)) calc(22px + var(--r)) calc(22px + var(--b)) calc(22px + var(--l))}
-[data-screen=menu] #menu,[data-screen=pause] #paused,[data-screen=upgrade] #upgrade,[data-screen=over] #over{display:flex;flex-direction:column}
+[data-screen=menu] #menu,[data-screen=pause] #paused,[data-screen=upgrade] #upgrade{display:flex;flex-direction:column}
 .main{min-height:56px;padding:0 24px;border-radius:12px;background:var(--ivory);color:var(--ink);font-weight:600;font-size:19px;touch-action:manipulation}
 .main:active{background:var(--yellow)}
 .plain{min-height:48px;font-weight:600;touch-action:manipulation}
@@ -56,8 +56,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 @media(orientation:landscape){#menu{justify-content:center}#menu>*{max-width:min(46vw,460px)}#menu h1{font-size:clamp(48px,10vw,120px)}}
 @media(orientation:landscape) and (max-height:430px){#menu p{margin-bottom:10px;font-size:15px}#menu .main{min-height:48px}#menu small{font-size:13px}}
 </style>
-<dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are required for solo play. Play solo for 15–30 minutes and pause to compare frame rates.</p><button id="done">Back</button></dialog>
-<dialog id="waveModes"><header>Waves<button id="closeWaves" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div><button id="tracked"><small>01　/　ROOM TRACKING</small><strong>Room waves</strong>Move to dodge shots. Cover depends on room tracking.</button><button id="classic"><small>02　/　ROTATION ONLY</small><strong>Stationary waves</strong>Turn to aim and shoot incoming bolts. Play in place.</button></div></dialog>
+<dialog id="check"><h2>Phone check</h2><p id="compat" style="white-space:pre-line"></p><p>Camera and motion are required for solo play. Return here after stationary solo play to check frame rates.</p><button id="done">Back</button></dialog>
 <main id="menu"  class="screen">
 <nav><h1><i></i>Homefrag</h1><button id="browse">Armoury</button><button id="career">Career</button><button id="inspect">Phone check</button><button id="options">Settings</button></nav>
 <button id="loadout"><span id="type"></span><strong id="weaponName"></strong><span id="weaponInfo"></span></button>
@@ -73,7 +72,7 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 <div id="cameraError" role="alert" hidden></div>
 <footer><div class="row"><button hidden id="practice">Solo arena</button><button hidden id="range">Arena range</button><button id="install" hidden>Install</button></div>
 <small>Adults only · Private indoor space · Flashing lights<br>Clear the area before playing. Hold Aim for sights.</small>
-<button class="plain" id="lab">Multiplayer</button><button id="cameraRange">Range</button><button id="start">Waves</button><button id="roomPlay" hidden>Room play</button></footer>
+<button class="plain" id="lab">Multiplayer</button><button id="cameraRange" hidden>Range</button><button id="start">Solo</button><button id="roomPlay" hidden>Solo</button></footer>
 </main>
 
 <style>
@@ -126,18 +125,15 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 </section>
 
 <style>
-#paused,#upgrade,#over{justify-content:center;gap:12px;background:rgb(217 51 15/.94);align-items:center;overflow:auto}
-#paused>*,#upgrade>*,#over>*{width:min(100%,420px)}
-#paused h2,#upgrade h2,#over h2{font-size:clamp(44px,13vw,68px);margin-bottom:8px}
+#paused,#upgrade{justify-content:center;gap:12px;background:rgb(217 51 15/.94);align-items:center;overflow:auto}
+#paused>*,#upgrade>*{width:min(100%,420px)}
+#paused h2,#upgrade h2{font-size:clamp(44px,13vw,68px);margin-bottom:8px}
 #paused .plain{text-align:center}
 #upgrades{display:grid;gap:10px}#upgrades button{text-align:left;padding:16px 18px;border-radius:12px;background:var(--ivory);color:var(--ink);touch-action:manipulation}#upgrades b{display:block;font:800 27px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#upgrades button:active{background:var(--yellow)}
-#over dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin:0 0 10px}#over dl div:first-child{grid-column:1/-1}#over dt{font-weight:600}#over dd{margin:0;font:800 34px/1.1 "Saira Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}#over dl div:first-child dd{font-size:84px;line-height:.95;color:var(--yellow)}
 </style>
-<section id="paused" class="screen"><h2 id="pauseTitle">Paused</h2><button hidden id="closeOptions" class="main">Back</button><div id="settingsTabs"><button data-page="0">Controls</button><button data-page="1">Display</button><button data-page="2">Audio + feel</button></div><small id="session"></small><button id="resume" class="main">Keep playing</button><small id="motionHelp">Turn your phone to aim. Hold Aim to use the sights.</small><button id="centre" class="plain">Recenter aim</button><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reticleSetting" class="plain"></button><button id="flick" class="plain"></button><button id="haptic" class="plain"></button><button id="reduced" class="plain"></button><button id="quit" class="plain">Leave game</button></section>
+<section id="paused" class="screen"><h2 id="pauseTitle">Paused</h2><button hidden id="closeOptions" class="main">Back</button><div id="settingsTabs"><button data-page="0">Controls</button><button data-page="1">Display</button><button data-page="2">Audio + feel</button></div><small id="motionHelp">Turn your phone to aim. Hold Aim to use the sights.</small><button id="sound" class="plain">Sound is on</button><button id="hand" class="plain"></button><label>Fire button height <input id="height" type="range" min="0" max="25" value="0"></label><button id="quality" class="plain"></button><button id="reticleSetting" class="plain"></button><button id="flick" class="plain"></button><button id="haptic" class="plain"></button><button id="reduced" class="plain"></button></section>
 <section id="upgrade" class="screen"><h2>Boss down. Pick an upgrade</h2><div id="upgrades"></div></section>
-<section id="over" class="screen"><h2 id="o-title">You went down</h2>
-  <small id="xpEarned"></small><dl><div><dt>Score</dt><dd id="o-score">0</dd></div><div><dt>Wave</dt><dd id="o-wave">1</dd></div><div><dt>Drones</dt><dd id="o-kills">0</dd></div><div><dt>Accuracy</dt><dd id="o-acc">0%</dd></div></dl>
-  <button id="again" class="main">Play again</button><button id="home" class="plain">Back to start</button></section>
+
 <div id="toast" role="status"></div>
 
 <style>
@@ -223,7 +219,7 @@ body[data-screen=menu]:before{content:"";position:fixed;inset:0;opacity:.28;back
 #menu .plain:hover,#inspect:hover{background:#ffffff24}
 #menu small{color:#90a0a5;font-size:12px;line-height:1.65}
 #inspect{background:#11191d88!important;border:1px solid #b3c8d139;border-radius:3px!important;z-index:1}
-#paused,#upgrade,#over{background:linear-gradient(135deg,#0c1216f7,#203239eb);backdrop-filter:blur(10px)}
+#paused,#upgrade{background:linear-gradient(135deg,#0c1216f7,#203239eb);backdrop-filter:blur(10px)}
 #guns button,#pause,#right button,#belt button{background:#11181bd6;border:1px solid #b1c8d142}
 #guns button{border-radius:3px}#guns .lit{background:#ffbc52;color:#151d20}
 #fire span{background:#172024dd;box-shadow:inset 0 0 0 2px #ffffff38;font-size:16px;letter-spacing:2px;text-transform:uppercase}

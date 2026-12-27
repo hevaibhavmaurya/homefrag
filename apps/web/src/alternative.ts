@@ -1,3 +1,4 @@
+import { closeSession } from './sessionPanel.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
@@ -77,7 +78,8 @@ export async function alternative(
   let gear: RoomGear | undefined
   const projection = new THREE.Matrix4()
   const release = () => {
-    held = firing = false
+    held = firing = ads = false
+    aim.classList.remove('lit')
     rotors(0, 0)
   }
   const paused = roomPause(mode === 'drone', release)
@@ -96,6 +98,7 @@ export async function alternative(
   const quit = (reason = '') => {
     if (closed) return
     closed = true
+    closeSession()
     gear?.hide()
     release()
     shift.onpointerdown =
@@ -169,7 +172,7 @@ export async function alternative(
       sampleIndex = 0,
       lastSample = 0
     mark.onclick = () => {
-      if (!sceneReady || !tracking) return
+      if (!sceneReady || (!tracking && !axis)) return
       if (axis) {
         release()
         gear?.reset()
@@ -253,6 +256,7 @@ export async function alternative(
             mode === 'drone' ? 'Scanning room · pan slowly' : 'Aim at a textured surface and mark A'
         },
         onUpdate: (frame: { processCpuResult?: { reality?: { trackingStatus?: string } } }) => {
+          if (paused()) return
           const status = frame?.processCpuResult?.reality?.trackingStatus
           if (typeof status === 'string')
             tracking = !['LIMITED', 'LOST', 'NOT_AVAILABLE'].includes(status.toUpperCase())

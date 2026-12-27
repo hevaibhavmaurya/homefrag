@@ -22,7 +22,7 @@ The player points a phone at a real room. The phone's rotation steers the view. 
 
 ## Acceptance checks on physical devices
 
-1. Start Camera range on a phone over HTTPS. Deny motion once. Confirm that the app explains the failure and never opens the warehouse.
+1. Open `/?test=arena` and start Range on a phone over HTTPS. Deny motion once. Confirm that the app explains the failure and never opens the warehouse.
 2. Allow motion, turn gently and accept the camera prompt. Aim at the first drone and turn left. It should move right relative to the screen and return when the phone turns back. Repeat vertically, in both landscape orientations, and with sights raised.
 3. Swipe across the middle while holding the phone still. The reticle and direction of fire should stay fixed. Verify fire, reload, recenter and mirrored controls.
 4. Put two phones in the same room. Compare a shared anchor from both viewpoints and test cover, missed detections and an unrelated person entering view. Measure drift independently from hit accuracy.

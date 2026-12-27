@@ -23,8 +23,7 @@ with sync_playwright() as pw:
     page.add_init_script("Object.defineProperty(navigator,'xr',{value:undefined})")
     page.route("**/xr/xr.js", lambda r: r.fulfill(content_type="text/javascript", body=TRACKER))
     page.goto(os.getenv("HOMEFRAG_URL", "http://localhost:3000"))
-    page.tap("#start")
-    page.tap("#tracked")
+    page.tap("#roomPlay")
     page.wait_for_function("!!window.pipeline")
 
     def step():
@@ -47,6 +46,12 @@ with sync_playwright() as pw:
         page.wait_for_timeout(70)
         step()
     assert page.inner_text("#noticeAR") == "+1 MAGAZINE"
+    page.tap("#pauseAR")
+    page.tap("#liveBreak [data-tool]")
+    assert page.is_visible("#saveWalls")
+    page.tap("#liveBreak [data-quit]")
+    page.tap("#liveBreak [data-resume]")
+    assert not page.is_visible("#liveBreak")
     page.tap("#wallAR")
     page.evaluate("mock.camera.rotation.y=-.3")
     step()

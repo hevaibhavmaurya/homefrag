@@ -23,8 +23,7 @@ with sync_playwright() as pw:
     page.add_init_script("Object.defineProperty(navigator,'xr',{value:undefined})")
     page.route("**/xr/xr.js", lambda r: r.fulfill(content_type="text/javascript", body=TRACKER))
     page.goto(os.getenv("HOMEFRAG_URL", "http://localhost:3000"))
-    page.tap("#start")
-    page.tap("#tracked")
+    page.tap("#roomPlay")
     page.wait_for_function("!!window.pipeline")
 
     def step():

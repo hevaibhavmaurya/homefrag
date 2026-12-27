@@ -1,3 +1,4 @@
+import { closeSession, showSession, sessionOpen } from './sessionPanel.ts'
 import { showThrow } from './kit.ts'
 import { season } from '../../../packages/sim/rewards.ts'
 import field from './field.css?inline'
@@ -143,23 +144,39 @@ const game: Game = new Game($('view'), {
       xp: (old.xp || 0) + earned,
       record,
     })
-    $('xpEarned').textContent =
-      '+' +
-      earned +
-      ' XP · ' +
-      (season(save.read()).coins - season(old).coins) +
-      ' coins · Level ' +
-      (1 + Math.floor(((old.xp || 0) + earned) / 500))
-    $('o-score').textContent = game.score.toLocaleString()
-    $('o-wave').textContent = String(game.wave)
-    $('o-kills').textContent = String(game.kills)
-    $('o-acc').textContent = `${game.shots ? Math.round((game.hits / game.shots) * 100) : 0}%`
-    $('o-title').textContent = game.score > (old.best || 0) ? 'New best score' : 'You went down'
+    const stats: [string, number | string][] = [
+      ['Score', game.score],
+      ['Wave', game.wave],
+      ['Drones', game.kills],
+      ['Accuracy', Math.round((100 * game.hits) / Math.max(1, game.shots)) + '%'],
+    ]
     showBest()
     setTimeout(() => {
       if (game.state === 'over') {
         wipe()
         show('over')
+        video.pause()
+        showSession({
+          mode: 'Solo  /  Wave ' + game.wave,
+          title: game.score > (old.best || 0) ? 'New best score' : 'Run complete',
+          detail:
+            '+' +
+            earned +
+            ' XP   ·   ' +
+            (season(save.read()).coins - season(old).coins) +
+            ' coins',
+          stats,
+          onPrimary: () => {
+            closeSession()
+            if (usingCamera && (aim.stale || !video.srcObject)) {
+              void begin(true, game.range)
+              return
+            }
+            if (usingCamera) void video.play().catch(() => leaveRun())
+            startRun(game.range)
+          },
+          onLeave: leaveRun,
+        })
       }
     }, 900)
   },
@@ -204,6 +221,19 @@ function wipe() {
 
 // ---------- starting ----------
 let busy = false
+function startRun(range: boolean) {
+  body.classList.toggle('live', usingCamera)
+  $('cameraError').hidden = true
+  monitor.reset()
+  wipe()
+  aim.recentre()
+  game.range = range
+  game.start(usingCamera)
+  $('aim').classList.remove('lit')
+  keepAwake(true)
+  show('play')
+  motionUI()
+}
 async function begin(wantCamera: boolean, range = false) {
   if (busy || portrait.matches) return
   busy = true
@@ -242,7 +272,7 @@ async function begin(wantCamera: boolean, range = false) {
                     ? aim.status + ' · Open in a separate browser tab and retry.'
                     : 'No usable motion readings. Try again while gently rotating your phone.'
         aim.stop()
-        if (game.state !== 'menu') $('home').click()
+        if (game.state !== 'menu') leaveRun()
         return
       }
       message.textContent = 'Motion ready. Allow the rear camera to play.'
@@ -253,7 +283,7 @@ async function begin(wantCamera: boolean, range = false) {
         $('cameraError').textContent =
           'Camera unavailable. Allow camera access and retry in a phone browser over HTTPS.'
         $('cameraError').hidden = false
-        if (game.state !== 'menu') $('home').click()
+        if (game.state !== 'menu') leaveRun()
         return
       }
     }
@@ -267,17 +297,7 @@ async function begin(wantCamera: boolean, range = false) {
       usingCamera = false
       return
     }
-    body.classList.toggle('live', usingCamera)
-    message.hidden = true
-    monitor.reset()
-    wipe()
-    aim.recentre()
-    game.range = range
-    game.start(usingCamera)
-    $('aim').classList.remove('lit')
-    keepAwake(true)
-    show('play')
-    motionUI()
+    startRun(range)
   } finally {
     busy = false
     body.classList.remove('busy')
@@ -387,7 +407,9 @@ $('inspect').onclick = async () => {
 }
 $('done').onclick = () => check.close()
 // Isolate sensor-free regression scenes from player modes.
-const diagnostics = new URLSearchParams(location.search).get('test') === 'arena'
+const diagnostics =
+  import.meta.env.MODE !== 'standalone' &&
+  new URLSearchParams(location.search).get('test') === 'arena'
 $('range').hidden = $('practice').hidden = !diagnostics
 $('range').onclick = () => diagnostics && begin(false, true)
 function layout() {
@@ -407,23 +429,14 @@ $('height').oninput = () => {
 }
 layout()
 $('cameraRange').onclick = () => begin(true, true)
-const waveModes = $('waveModes') as HTMLDialogElement
-$('start').onclick = () => {
-  if ($('roomPlay').hidden) void begin(true)
-  else waveModes.showModal()
-}
-$('closeWaves').onclick = () => waveModes.close()
-$('classic').onclick = () => {
-  waveModes.close()
-  void begin(true)
-}
-$('tracked').onclick = () => {
-  waveModes.close()
-  $('roomPlay').click()
-}
+$('cameraRange').hidden = !diagnostics
+const standalone = import.meta.env.MODE === 'standalone'
+$('start').hidden = !standalone && !diagnostics
+if (!standalone) $('start').textContent = 'Stationary solo'
+$('start').onclick = () => void begin(true)
 $('practice').onclick = () => diagnostics && begin(false)
-$('again').onclick = () => begin(usingCamera, game.range)
-$('home').onclick = $('quit').onclick = () => {
+function leaveRun() {
+  closeSession()
   wipe()
   aim.stop()
   game.clear()
@@ -448,12 +461,23 @@ $('gyro').onclick = () => {
 function pause() {
   if (game.state === 'play') {
     rotors(0, 0)
-    $('session').textContent = monitor.summary()
     game.grenades.release(true)
     game.state = 'pause'
     game.release()
-    show('pause')
-    $('paused').scrollTop = 0
+    show('paused')
+    video.pause()
+    showSession({
+      mode: 'Solo  /  Wave ' + game.wave,
+      title: 'Paused',
+      detail:
+        usingCamera && aim.stale
+          ? 'Motion interrupted · move your phone gently before resuming'
+          : game.score + ' points   ·   ' + game.kills + ' drones',
+      tool: usingCamera ? 'Recenter' : undefined,
+      onTool: () => aim.recentre(),
+      onPrimary: resumeRun,
+      onLeave: leaveRun,
+    })
   }
 }
 $('pause').onclick = pause
@@ -494,23 +518,25 @@ video.addEventListener('playing', () => {
   if (track)
     track.onended = () => {
       if (video.srcObject && usingCamera) {
-        $('home').click()
+        leaveRun()
         $('cameraError').textContent = 'Camera disconnected. Tap your mode to reconnect.'
         $('cameraError').hidden = false
       }
     }
 })
-$('resume').onclick = () => {
-  if (portrait.matches || (usingCamera && aim.stale)) return
+function resumeRun() {
+  if (portrait.matches) return
+  if (usingCamera && aim.stale) {
+    const note = document.querySelector('#liveBreak p')
+    if (note) note.textContent = 'Move your phone gently to restore motion, then resume.'
+    return
+  }
+  closeSession()
   initAudio()
   video.srcObject && video.play().catch(() => {})
   game.state = 'play'
   keepAwake(true)
   show('play')
-}
-$('centre').onclick = () => {
-  aim.recentre()
-  $('resume').click()
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
@@ -784,7 +810,6 @@ function tick(dt: number) {
     if (game.state !== 'pause') {
       if (usingCamera && aim.stale) {
         pause()
-        $('session').textContent = 'Motion interrupted · move the phone gently before resuming'
         return
       }
       aim.update(dt, game.camera.quaternion)
@@ -809,15 +834,20 @@ function tick(dt: number) {
 function loop(now: number) {
   requestAnimationFrame(loop)
   const raw = (now - prev) / 1000
+  if (game.state === 'menu' && raw < 1 / 32) return
   prev = now
   if (
     portrait.matches ||
+    document.hidden ||
+    sessionOpen() ||
+    body.classList.contains('options') ||
     ($('check') as HTMLDialogElement).open ||
     $('panel').open ||
     !$('overlay').hidden ||
     window.homefrag.manual
   )
     return
+
   // slow phone? draw fewer pixels before the game starts to stutter
   if (game.state === 'play') monitor.record(raw)
   if (game.state === 'play' && raw < 0.2) {
@@ -877,7 +907,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof Element)) return
     const button = e.target.closest('button')
-    if (button && !button.disabled && !button.closest('#hud,#overlay')) uiTap()
+    if (button && !button.disabled && !button.closest('#hud,#overlay,#liveBreak')) uiTap()
   },
   true,
 )

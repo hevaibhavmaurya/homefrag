@@ -1,3 +1,4 @@
+import { closeSession } from './sessionPanel.ts'
 import { previewKit } from './kit.ts'
 import { throwable } from './throwables.ts'
 import { Fx } from './fx.ts'
@@ -143,6 +144,7 @@ roomPlay.onclick = async () => {
   if (xrActive || document.body.classList.contains('busy')) return
   document.body.classList.add('busy')
   el('cameraError').hidden = true
+  if (!location.search.includes('test=arena')) el('start').hidden = true
   try {
     update({ ar: !!(await supported) })
     launch('drone')
@@ -407,7 +409,8 @@ function launch(mode: 'cube' | 'drone' | 'room') {
         update({ error })
         if (error && mode === 'drone') {
           el('cameraError').hidden = false
-          el('cameraError').textContent = error + ' · Retry or choose Stationary waves.'
+          el('start').hidden = false
+          el('cameraError').textContent = error + ' · Retry or choose Stationary solo.'
         }
         if (innerWidth > innerHeight && (mode !== 'drone' || useLab.getState().code))
           panel.showModal()
@@ -420,11 +423,12 @@ function launch(mode: 'cube' | 'drone' | 'room') {
   startXR(mode).catch(() => {
     xrActive = false
     const error =
-      'Room tracking needs camera permission and surface detection. Retry or choose Stationary waves.'
+      'Room tracking needs camera permission and surface detection. Retry or choose Stationary solo.'
     update({ error })
     if (!panel.open) {
       el('cameraError').textContent = error
       el('cameraError').hidden = false
+      el('start').hidden = false
     }
   })
 }
@@ -872,7 +876,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   }
   const paused = roomPause(mode === 'drone', () => {
     release()
-    firing = false
+    firing = aiming = false
+    document.getElementById('aimAR')!.classList.remove('lit')
     rotors(0, 0)
   })
   const press = (e: PointerEvent) => {
@@ -1004,6 +1009,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   reset()
   overlay.hidden = false
   session.addEventListener('end', () => {
+    closeSession()
     discard()
     gear?.hide()
     trigger.removeEventListener('pointerdown', press)

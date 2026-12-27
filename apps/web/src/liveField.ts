@@ -1,3 +1,4 @@
+import { closeSession, showSession, sessionOpen } from './sessionPanel.ts'
 import * as T from 'three'
 import { density, flightMs, separation } from '../../../packages/sim/cameraItems.ts'
 import { side, type Duel } from '../../../packages/sim/duel.ts'
@@ -33,29 +34,11 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
     previous = 500,
     lastRound = '',
     throwAge = 9
-  const sheet = document.createElement('section')
-  sheet.id = 'liveBreak'
-  sheet.hidden = true
-  sheet.innerHTML =
-    '<article><small></small><h2>Match paused</h2><p></p><div><button data-sound></button><button data-tilt>Recenter</button><button data-quit>Leave match</button></div><button data-resume>Resume</button></article>'
-  const resume = sheet.querySelector<HTMLButtonElement>('[data-resume]')!,
-    sound = sheet.querySelector<HTMLButtonElement>('[data-sound]')!
-  const soundLabel = () => (sound.textContent = el('sound').textContent)
-  soundLabel()
-  const tilt = sheet.querySelector<HTMLButtonElement>('[data-tilt]')!
-  tilt.onclick = () => {
+  const resume = () => send({ type: 'timeout', active: false })
+  const recenter = () => {
     uiTap()
     if (!motion.seen || motion.stale) void motion.start()
     else motion.recentre()
-  }
-  sound.onclick = () => {
-    el('sound').click()
-    soundLabel()
-  }
-  sheet.querySelector<HTMLButtonElement>('[data-quit]')!.onclick = leave
-  resume.onclick = () => {
-    uiTap()
-    send({ type: 'timeout', active: false })
   }
   pause.onclick = () => {
     uiTap()
@@ -79,7 +62,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
   const feed = document.createElement('div')
   feed.id = 'throwFeed'
   feed.setAttribute('role', 'status')
-  overlay.append(belt, feed, sheet)
+  overlay.append(belt, feed)
   let hold: HTMLButtonElement | null = null,
     down = 0,
     lock = -1,
@@ -324,23 +307,54 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       pause.hidden = m.phase !== 'fight' || !!timeout || !me.hp
       pause.disabled = !live || me.timeoutUsed
       pause.title = me.timeoutUsed ? 'One pause per round' : 'Pause match'
-      sheet.hidden = !timeout
       if (timeout) {
-        tilt.textContent =
-          motion.seen && !motion.stale
-            ? 'Recenter'
-            : motion.status === 'Checking'
-              ? 'Checking…'
-              : 'Enable tilt'
         const mine = timeout.by === m.i
-        sheet.querySelector('small')!.textContent =
-          'ROUND ' + m.round + '   /   P' + (timeout.by + 1) + ' CALLED TIME'
-        sheet.querySelector('p')!.textContent = m.paused
-          ? 'Reconnecting…'
-          : 'Everyone resumes in ' + Math.ceil(Math.max(0, timeout.at + 20000 - m.now) / 1000) + 's'
-        resume.hidden = !mine
-        resume.disabled = m.paused
-      }
+        showSession({
+          mode: 'Multiplayer  /  Round ' + m.round,
+          title: 'Paused',
+          detail: m.paused
+            ? 'Reconnecting…'
+            : 'P' +
+              (timeout.by + 1) +
+              ' paused the match   ·   ' +
+              Math.max(0, Math.ceil((timeout.at + 20000 - m.now) / 1000)) +
+              's left',
+          tool:
+            motion.seen && !motion.stale
+              ? 'Recenter'
+              : motion.status === 'Checking'
+                ? 'Checking…'
+                : 'Enable tilt',
+          onTool: recenter,
+          primary: mine ? 'Resume' : 'Waiting for P' + (timeout.by + 1),
+          disabled: !mine || m.paused,
+          onPrimary: resume,
+          onLeave: leave,
+        })
+      } else if (m.phase === 'over') {
+        const ranks = m.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.score - a.p.score)
+        const votes = m.players.filter((p) => p.again).length
+        showSession({
+          mode: 'Multiplayer  /  Match complete',
+          title: side(m.format, m.winner) === side(m.format, m.i) ? 'Victory' : 'Defeat',
+          detail: m.paused
+            ? 'Reconnecting…'
+            : votes + ' / ' + m.players.length + ' ready for a rematch',
+          stats: [
+            ['Score', me.score],
+            ['Wins', me.wins],
+            ['Rank', '#' + (1 + ranks.findIndex((row) => row.i === m.i))],
+            ['XP', '+' + Math.floor(me.score / 10)],
+          ],
+          board: ranks
+            .map(({ p, i }) => (i === m.i ? 'You' : 'P' + (i + 1)) + '  ' + p.score)
+            .join('    /    '),
+          primary: me.again ? 'Waiting…' : 'Play again',
+          disabled: me.again || m.paused,
+          onPrimary: () => send({ type: 'again' }),
+          onLeave: leave,
+        })
+      } else if (sessionOpen()) closeSession()
       if (!live && hold) release()
       wasLive = live
       lock = target
@@ -353,6 +367,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
         const text = (i ? 'Smoke ' : 'Frag ') + count
         if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text
       })
+      if (timeout || m.phase === 'over') return
       if (hold) readout.textContent = travel(now).toFixed(1) + ' m'
       if (!motion.stale && !frozen) motion.update(dt, q)
       angles.setFromQuaternion(q, 'YXZ')
@@ -363,7 +378,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       lean += (clamp(angles.z, -0.85, 0.85) - lean) * follow
       sway += (clamp(delta.y / Math.max(dt, 0.008), -2, 2) - sway) * follow
       dip += (clamp(delta.x / Math.max(dt, 0.008), -2, 2) - dip) * follow
-      if (!m.paused) effects(m, timeout?.at ?? m.now + clamp(now - frameAt, 0, 50), scene)
+      if (!m.paused) effects(m, m.now + clamp(now - frameAt, 0, 50), scene)
     },
     pose(model: T.Group, zoom: number, kick: number) {
       const scale = (reduced ? 0.25 : 1) * (1 - 0.93 * zoom)
@@ -375,12 +390,13 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       model.rotation.x -= scale * dip * 0.029 + lower * 0.31
     },
     dispose() {
+      closeSession()
       motion.stop()
       pause.onclick = null
       pause.hidden = true
       pause.disabled = false
       for (const fx of moving.values()) fx.ball.removeFromParent()
-      for (const node of [layer, sheet, belt, blood, feed]) node.remove()
+      for (const node of [layer, belt, blood, feed]) node.remove()
     },
   }
 }

@@ -117,6 +117,28 @@ with sync_playwright() as pw:
     # The haze fades out just before the server drops the cast and its hidden label.
     p.wait_for_function("!document.querySelector('#throwFeed span')",timeout=1000)
     print('Ally frag, distant rival smoke, close ally smoke and cleanup passed')
+    # Let the simulated ally finish both rounds, then collect all rematch votes.
+    p.evaluate("""() => {
+      const ally = peers[1]
+      ally.on('duel', function finish(m) {
+        if (m.phase === 'over') return ally.off('duel', finish)
+        const me = m.players[m.i]
+        if (m.phase !== 'fight' || m.start > m.now || me.cool > m.now || me.reload) return
+        const targetIndex = m.players[1].hp ? 1 : 3
+        ally.emit('action', me.ammo
+          ? {type:'fire',targetIndex,zone:'head',x:.5,y:.5,age:10,depth:0}
+          : {type:'reload'})
+      })
+    }""")
+    p.wait_for_selector("#liveBreak dl",timeout=40000)
+    assert p.inner_text("#sessionTitle").lower()=="victory"
+    assert not p.is_visible("#liveBreak .quick")
+    p.tap("[data-resume]")
+    p.wait_for_selector("#liveBreak [data-resume]:disabled")
+    p.evaluate("peers.forEach(peer=>peer.emit('action',{type:'again'}))")
+    p.wait_for_selector("#liveBreak",state="detached")
+    p.wait_for_selector("#shift:visible")
+    print("Team results, rematch votes and resumed match passed")
     assert not errors,errors
     print("2v2 pistol pixels and ammunition passed")
     browser.close()

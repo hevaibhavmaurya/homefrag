@@ -1,3 +1,4 @@
+import { closeSession, showSession, sessionOpen } from './sessionPanel.ts'
 export function bindSights(button: HTMLElement, apply: (on: boolean) => void) {
   button.onpointerdown = (e) => {
     button.setPointerCapture(e.pointerId)
@@ -33,19 +34,28 @@ const PAUSE =
   '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
 export function roomPause(active: boolean, release: () => void) {
   const button = document.getElementById('pauseAR')!
-  const overlay = document.getElementById('overlay')!
-  let paused = false
   button.hidden = !active
   button.innerHTML = PAUSE
-  overlay.classList.remove('resting')
-  button.onclick = () => {
-    paused = !paused
+  button.removeAttribute('disabled')
+  button.title = 'Pause'
+  const resume = () => {
+    closeSession()
     release()
-    if (paused) button.textContent = 'Resume'
-    else button.innerHTML = PAUSE
-    overlay.classList.toggle('resting', paused)
   }
-  return () => paused
+  button.onclick = () => {
+    if (sessionOpen()) return resume()
+    release()
+    showSession({
+      mode: 'Solo  /  Room tracking',
+      title: 'Paused',
+      detail: 'Your run is on hold.',
+      maps: true,
+      tool: 'Room layout',
+      onPrimary: resume,
+      onLeave: () => document.getElementById('exit')!.click(),
+    })
+  }
+  return () => active && sessionOpen()
 }
 
 export function hurt() {
