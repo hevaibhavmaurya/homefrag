@@ -66,6 +66,7 @@ with sync_playwright() as pw:
     b.screenshot(path="/tmp/fight.png")
     if fixture:
         b.wait_for_function("document.querySelector('#hint').dataset.locked==='true'", timeout=15000)
+        assert b.inner_text("#reticle")=="BODY"
     b.tap("#shift")
     if fixture:
         a.wait_for_function("document.querySelector('#meters b').innerText==='473'", timeout=10000)

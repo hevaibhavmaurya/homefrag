@@ -1,8 +1,9 @@
 import { quarterTurn, viewWidth, viewHeight } from './sideways.ts'
 import { warmDetection, detectionReady, releaseDetection } from './detection.ts'
 import * as T from 'three'
-import { difference, matchOutfit, type Outfit } from '../../../packages/tracking/outfit.ts'
+import { difference, type Outfit } from '../../../packages/tracking/outfit.ts'
 import { side } from '../../../packages/sim/duel.ts'
+import { Tracks } from '../../../packages/tracking/tracks.ts'
 import { cameraZone } from '../../../packages/tracking/identity.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
 import type { Zone } from '../../../packages/sim/duel.ts'
@@ -52,6 +53,11 @@ export function cameraDuel(
   const roster = document.createElement('div')
   roster.id = 'scanRoster'
   overlay.append(roster)
+  const tracks = new Tracks()
+  const badge = document.createElement('span')
+  badge.style.cssText =
+    'position:absolute;top:14px;left:50%;transform:translateX(-50%);color:#bdff57;font:bold 11px system-ui;text-shadow:0 1px 3px black;pointer-events:none'
+  el('reticle').append(badge)
   const refs = new Map<number, Outfit>()
   let stable: Outfit | null = null,
     lastSample: Outfit | null = null,
@@ -86,6 +92,7 @@ export function cameraDuel(
     events.abort()
     field.dispose()
     roster.remove()
+    badge.remove()
     refs.clear()
     renderer?.domElement.remove()
     renderer?.dispose()
@@ -157,6 +164,9 @@ export function cameraDuel(
     let zone: Zone = 'miss',
       at = -Infinity,
       pending = false,
+      crop = 1,
+      frameNumber = 0,
+      tapAt = -Infinity,
       last = -Infinity,
       seen = 0
     worker = warmDetection()
@@ -175,26 +185,31 @@ export function cameraDuel(
       pending = false
       const m = state()
       if (!m) return
-      const targets: { zone: Zone; look: Outfit; range: number }[] = []
+      const targets: { zone: Zone; look: Outfit; range: number; seat: number }[] = []
+      if (crop !== 1)
+        for (const body of data.poses)
+          for (const point of body) {
+            point.x = 0.5 + (point.x - 0.5) / crop
+            point.y = 0.5 + (point.y - 0.5) / crop
+            point.z /= crop
+          }
+      const matches = tracks.update(data.poses, data.outfits, refs, cam.aspect, data.at)
       const samples: Sighting[] = []
       for (const [i, pose] of data.poses.entries()) {
-        const a = pose[11],
-          b = pose[12]
-        if (!a || !b) continue
-        const span = Math.hypot((a.x - b.x) * cam.aspect, a.y - b.y)
-        const z = T.MathUtils.clamp(0.47 / Math.max(0.04, span), 0.5, 12)
+        const { seat, scale } = matches[i]
+        const z = T.MathUtils.clamp(1 / (0.89 * scale), 0.5, 12)
         const look = data.outfits[i]
-        const seat = look ? matchOutfit(refs, look) : -1
-        if (seat >= 0) {
-          const x = ((a.x + b.x) / 2 - 0.5) * cam.aspect * z * 0.89
+        const j = look?.upper ? 11 : 23
+        if (seat >= 0 && pose[j] && pose[j + 1]) {
+          const x = ((pose[j].x + pose[j + 1].x) / 2 - 0.5) * cam.aspect * z * 0.89
           samples.push({
             seat,
             x: Math.round(T.MathUtils.clamp(x, -24, 24) * 10) / 10,
             z: Math.round(z * 10) / 10,
           })
         }
-        const part = cameraZone([pose], sample.width / sample.height)
-        if (part !== 'miss') targets.push({ zone: part, look, range: z })
+        const part = cameraZone([pose], cam.aspect, scale)
+        if (part !== 'miss') targets.push({ zone: part, look, range: z, seat })
       }
       const stableViews = stableSightings(samples, prior)
       for (const sample of stableViews) field.observe(sample.seat, sample.x / sample.z, data.at)
@@ -216,10 +231,10 @@ export function cameraDuel(
       seen = targets.length
       const fresh = data.at - at < 450
       run = look && lastSample && fresh && difference(lastSample, look) < 35 ? run + 1 : 1
-      stable = look && run >= 3 ? look : null
+      stable = look?.upper && run >= 3 ? look : null
       lastSample = look || null
       if (started && stable && !refs.size && m.format === 'duel') refs.set(1 - m.i, stable)
-      const index = look ? matchOutfit(refs, look) : -1
+      const index = current?.seat ?? -1
       const enemy =
         index >= 0 && m.players[index].hp && side(m.format, index) !== side(m.format, m.i)
       confirmed = enemy && fresh && candidate === index ? index : -1
@@ -260,6 +275,7 @@ export function cameraDuel(
     window.addEventListener('blur', stopInput, { signal: events.signal })
     fire.onpointerdown = (e) => {
       fire.setPointerCapture(e.pointerId)
+      tapAt = performance.now()
       tap = true
       held = gun.auto && !gun.single
     }
@@ -313,12 +329,14 @@ export function cameraDuel(
         video.readyState >= 2 &&
         video.currentTime !== lastVideo
       ) {
+        const sampledAt = performance.now()
         lastVideo = video.currentTime
+        crop = (ads || range > 4) && ++frameNumber % 4 !== 0 ? 1.55 : 1
         const w = 384,
           h = Math.round(w / cam.aspect),
           dw = rotation ? h : w,
           dh = rotation ? w : h,
-          scale = Math.max(dw / video.videoWidth, dh / video.videoHeight)
+          scale = crop * Math.max(dw / video.videoWidth, dh / video.videoHeight)
         if (sample.width !== w || sample.height !== h) {
           sample.width = w
           sample.height = h
@@ -339,9 +357,9 @@ export function cameraDuel(
         for (let i = 0; i < pixels.length; i += 256) luma += pixels[i + 1]
         light.intensity +=
           0.18 * (1.4 + Math.min(2.6, (luma * 256) / pixels.length / 80) - light.intensity)
-        worker!.postMessage({ pixels, w, h, at: now }, [pixels.buffer])
+        worker!.postMessage({ pixels, w, h, at: sampledAt }, [pixels.buffer])
         pending = true
-        last = now
+        last = sampledAt
       }
       if (!submitted && !m.paused && Number.isFinite(at)) {
         clearTimeout(timeout)
@@ -388,7 +406,7 @@ export function cameraDuel(
       const dt = m.timeout || m.paused ? 0 : Math.max(0, Math.min(0.1, (now - prev) / 1000))
       prev = now
       const live = !m.timeout && !m.paused && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
-      const age = Math.max(0, now - at),
+      const age = Math.max(0, performance.now() - at),
         locked =
           age <= 300 &&
           !!m.players[confirmed]?.hp &&
@@ -409,6 +427,8 @@ export function cameraDuel(
             : 'Centre your friend to scan'
           : scanNote ||
             (refs.size < m.players.length - 1 ? 'Centre a player and tap their number' : '')
+      const labelPart = locked ? (zone === 'chest' ? 'BODY' : zone.toUpperCase()) : ''
+      if (badge.textContent !== labelPart) badge.textContent = labelPart
       hint.dataset.locked = String(locked)
       const message = m.paused
         ? 'Reconnecting…'
@@ -438,8 +458,13 @@ export function cameraDuel(
       }
       hp = me.hp
       if (!live || field.blocking()) held = ads = tap = false
+      // Give a frame already in flight at trigger time one chance to replace
+      // a stale result. Never extend the server's 300 ms freshness window.
+      const waitForSample =
+        tap && age > 300 && pending && last <= tapAt && performance.now() - tapAt < 100
       if (
         live &&
+        !waitForSample &&
         (held || tap) &&
         now >= next &&
         (held || m.now >= me.cool) &&
@@ -461,7 +486,7 @@ export function cameraDuel(
         kick = Math.min(kick * 0.78 + gun.kick, 3) * (gun.device.visible ? 0.8 : 1)
         reportShot(gun.model, true)
       }
-      tap = false
+      if (!waitForSample) tap = false
       if (me.reload && !loading) sfx.reloadOut()
       if (me.ammo > rig.ammo && live) sfx.reloadIn()
       loading = !!me.reload

@@ -22,7 +22,7 @@ if (!verified(dir + 'pose.task')) {
     '2',
     '-o',
     dir + 'model.tmp',
-    'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+    'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
   ])
   if (!verified(dir + 'model.tmp')) throw Error('Unexpected pose model checksum')
   renameSync(dir + 'model.tmp', dir + 'pose.task')

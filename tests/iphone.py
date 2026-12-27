@@ -31,6 +31,11 @@ with sync_playwright() as pw:
     p.add_init_script(SENSORS)
     p.goto(os.getenv('HOMEFRAG_URL','http://localhost:3000'))
     p.wait_for_function("document.body.dataset.screen==='menu'")
+    def settled():
+        p.evaluate("""async () => {
+      await document.fonts.ready
+      await Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished))
+    }""")
     def box(q):
         return p.locator(q).first.bounding_box()
     def fills(q,view):
@@ -54,10 +59,13 @@ with sync_playwright() as pw:
     inside('#menu button')
     lab=box('#lab')
     assert lab['height']>lab['width'],lab
+    p.wait_for_selector("#weaponName:visible")
+    settled()
     menu=p.evaluate(LAYOUT,'#menu')
     p.screenshot(path=OUT+'/iphone-menu.png')
     p.tap('#lab')
     p.wait_for_selector('.matchHall')
+    settled()
     fills('#panel',UPRIGHT)
     inside('.matchHall button')
     lobby=p.evaluate(LAYOUT,'.matchHall')
@@ -98,6 +106,7 @@ with sync_playwright() as pw:
     same(menu,p.evaluate(LAYOUT,'#menu'))
     p.tap('#lab')
     p.wait_for_selector('.matchHall')
+    settled()
     same(lobby,p.evaluate(LAYOUT,'.matchHall'))
     p.locator('#panel').evaluate('d=>d.close()')
     p.tap('#roomPlay')
