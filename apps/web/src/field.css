@@ -1783,3 +1783,67 @@ body #liveBreak button:active {
   height: 100% !important;
   z-index: 4;
 }
+
+/* Contact actions stay outside the gameplay HUD. */
+#menu footer .row {
+  align-items: center;
+  justify-content: flex-start;
+}
+#instagram {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  min-height: 38px;
+  padding: 0 1em;
+  background: #102b47e6;
+  color: #e7f4ff;
+  border: 1px solid #82bde04a;
+  border-radius: 6px;
+  font: 600 clamp(12px, 3vh, 18px) Saira;
+  text-decoration: none;
+}
+#instagram svg {
+  width: 1.38em;
+  height: 1.38em;
+  color: var(--signal);
+}
+#instagram:is(:hover, :focus-visible, :active) {
+  border-color: var(--signal);
+}
+@media (max-aspect-ratio: 18/10) {
+  #menu footer small {
+    position: static;
+    max-width: 35vw;
+    font-size: clamp(8px, 2.3vh, 12px);
+  }
+}
+#supportLinks {
+  display: none;
+}
+body.options #paused[data-page='3'] #supportLinks {
+  grid-column: 2;
+  grid-row: 2/5;
+  display: grid;
+  grid-template-rows: repeat(4, 1fr);
+  gap: 2vh;
+}
+#supportLinks :is(a, button) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 700 clamp(14px, 4.1vh, 24px) 'Saira Condensed';
+  text-decoration: none;
+  padding: 0 2vw;
+  color: white;
+  background: #223e5cee;
+  clip-path: var(--cut);
+}
+#supportLinks span {
+  color: var(--signal);
+}
+#supportLinks :is(a, button):is(:hover, :focus-visible) {
+  background: #34577a;
+}
+body.options #paused[data-page='3']:after {
+  content: 'Share the game link. Keep room codes and camera images private.';
+}

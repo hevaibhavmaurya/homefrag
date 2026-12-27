@@ -2,7 +2,7 @@
 
 ## Friend matches
 
-Open Squads in landscape over HTTPS. Choose a format, invite friends and pick a weapon. When every seat is filled, each player taps Play and allows camera access. Motion access adds weapon sway. Opposite team seats can swap before anyone starts. Target and depth experiments are only available with `?test=arena`.
+Open Multiplayer in landscape over HTTPS. Choose a format, invite friends and pick a weapon. When every seat is filled, each player taps Play and allows camera access. Motion access adds weapon sway. Opposite team seats can swap before anyone starts. Target and depth experiments are only available with `?test=arena`.
 
 Centre your friend to scan their outfit in a duel. In group matches, centre one player and tap their number. Use distinct clothing and keep bystanders out of the play area. Similar clothing, poor lighting and an incorrect initial scan can cause false hits. All pose and outfit processing stays on the phone. The server trusts client detection claims.
 
@@ -10,8 +10,8 @@ Centre your friend to scan their outfit in a duel. In group matches, centre one 
 - Flight takes 1.1 seconds. Frags deal up to 225 damage to one confirmed rival and fall off to zero at 2.6 m from the estimated landing. Smoke grows, screens shots and dissipates over 7.5 seconds. Everyone sees a player-number callout, fuse timer, flight and impact, including teammates and players without a target lock. The blast does not damage teammates.
 - In group matches, phones send temporary range and horizontal offsets for recognised player numbers. Camera frames and clothing samples stay on each device. The server estimates each viewer’s distance at release from recent observations by the thrower or viewer. Close smoke fills the screen and blocks shots even for teammates. Farther away the plume stays visible. Without a reliable estimate the game shows a light haze that does not block hits. Untracked flights use a representative arc.
 - In 2v2, have P3 throw at P4 with P1 beside the landing point and P2 farther away. Check both screens, look away during smoke, verify that no teammate loses health and confirm the haze clears. Repeat with no lock and after reconnecting.
-- Camera matches estimate distance from shoulder span at release. There is no shared physical coordinate system, wall collision, or tracking of a target moving away after release. Compare estimates against floor marks on each phone. Check that a missed throw never damages an unrelated player.
-- Pause freezes the match for everyone. Each player can call one 20-second pause per round and resume it early. Turning the phone upright suspends local input while the match continues. Return to landscape to play.
+- Camera matches estimate distance from visible body measurements at release. There is no shared physical coordinate system, wall collision, or tracking of a target moving away after release. Compare estimates against floor marks on each phone. Check that a missed throw never damages an unrelated player.
+- Pause freezes the match for everyone. Each player can call one 20-second pause per round and resume it early. With the viewport locked in portrait, turn the phone to each landscape orientation and verify touch, aim and camera framing remain aligned.
 - Check weapon tilt in both landscape orientations, automatic fire, smoke overlap, low-health feedback, background music, mute, and reduced effects on physical phones.
 
 A dropped connection reserves the seat and pauses play for up to 25 seconds. Keep the tab open. Leaving deliberately, closing the page, or restarting the server can end a match. After a match, every player must choose Play again for the next countdown.
@@ -39,4 +39,4 @@ Solo and match XP earn local coins. The free ten-tier track awards 10 coins per 
 
 ## Regression commands
 
-Run pnpm check and pnpm --filter web solo. For browser tests run pnpm --filter web vision before building, start the server on port 3000, then run node apps/web/tests/online.ts, python tests/team.py, python tests/friend.py, python tests/handling.py and python tests/room.py. The Python tests use Playwright and Chromium. The team test uses Pillow to check the weapon region in a screenshot. These tests simulate sensors, participants or both.
+Follow the [development guide](development.md) for model setup, the standalone build, all five room formats and the Python browser suite. These checks simulate sensors, participants or both.

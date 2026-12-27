@@ -1,13 +1,14 @@
 """Render the test range with each weapon and verify reload and action poses."""
 import os
 from playwright.sync_api import sync_playwright
+url = os.getenv("HOMEFRAG_URL", "http://localhost:3000").rstrip("/")
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
     p=b.new_page(viewport={'width':1100,'height':510})
     p.set_default_timeout(90000)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
-    p.goto('http://localhost:3000/?test=arena')
+    p.goto(url + '/?test=arena')
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true')
     p.click('#browse')

@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement for players or contributors.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe who is affected and in which game mode or workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+      description: Include an example and how we could tell the change helped.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Device, accessibility or privacy considerations

@@ -485,7 +485,26 @@ const groups = [
   ['hand', 'height', 'flick'],
   ['quality', 'reticleSetting', 'reduced'],
   ['sound', 'haptic'],
+  ['supportLinks'],
 ]
+$('shareGame').onclick = async () => {
+  // Never include a room invitation or diagnostic parameters.
+  const url = 'https://homefrag.885870.xyz/'
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Homefrag', url })
+      return
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    toast('Game link copied')
+  } catch {
+    window.prompt('Copy the game link', url)
+  }
+}
 function tabSettings(n: number) {
   Array.from(tabs.children).forEach((b, i) => b.classList.toggle('chosen', i === n))
   groups.forEach((ids, i) =>

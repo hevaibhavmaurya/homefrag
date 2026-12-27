@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem with gameplay, setup or the server.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, use [private reporting](https://github.com/hevaibhavmaurya/homefrag/security/advisories/new).
+        Leave out camera images, room codes, invite links, cookies and transfer codes.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the mode, actions and whether this happens every time.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Phone or simulator, OS, browser and version
+      description: Mention browser tab or installed app, orientation lock and any permission prompts.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Game revision or local commit
+      description: For the public game, see https://homefrag.885870.xyz/version

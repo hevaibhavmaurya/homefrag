@@ -2,6 +2,7 @@
 import os
 from playwright.sync_api import sync_playwright
 
+url = os.getenv("HOMEFRAG_URL", "http://localhost:3000").rstrip("/")
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),
         args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
@@ -10,7 +11,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(60000)
     errors=[]
     p.on('pageerror',lambda e: errors.append(str(e)))
-    p.goto('http://localhost:3000/?test=arena')
+    p.goto(url + '/?test=arena')
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true;homefrag.tick(.016)')
     p.screenshot(path='/tmp/camMenu.png')

@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright
 import os
+url = os.getenv("HOMEFRAG_URL", "http://localhost:3000").rstrip("/")
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM","/usr/bin/chromium"),args=["--enable-unsafe-swiftshader","--use-angle=swiftshader"])
     errors=[]
@@ -7,7 +8,7 @@ with sync_playwright() as pw:
         p=browser.new_page(viewport={"width":844,"height":390})
         p.set_default_timeout(75000)
         p.on("pageerror",lambda error: (print(error,flush=True), errors.append(str(error))))
-        p.goto("http://localhost:3000/?test=arena")
+        p.goto(url + "/?test=arena")
         p.wait_for_function("!!window.homefrag")
         p.evaluate("homefrag.manual=true")
         return p
@@ -82,7 +83,7 @@ with sync_playwright() as pw:
     p.keyboard.press("Escape")
     p.wait_for_function("!!navigator.serviceWorker.controller")
     p.context.set_offline(True)
-    p.goto("http://localhost:3000/")
+    p.goto(url + "/")
     p.wait_for_function("!!window.homefrag")
     p.evaluate("homefrag.manual=true")
     assert p.is_visible("#roomPlay") and p.is_visible("#lab")

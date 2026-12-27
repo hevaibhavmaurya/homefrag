@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Instagram support
+    url: https://www.instagram.com/hevaibhavmaurya/
+    about: Ask the maintainer about setup or gameplay.
+  - name: Report a security vulnerability privately
+    url: https://github.com/hevaibhavmaurya/homefrag/security/advisories/new
+    about: Send sensitive reports to the maintainer without creating a public issue.
