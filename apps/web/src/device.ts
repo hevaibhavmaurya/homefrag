@@ -183,7 +183,7 @@ type Preferences = {
   owned?: number[]
   spent?: number
   chosen?: number
-  kits?: Record<number, { brake: boolean; paint: number }>
+  kits?: Record<number, { brake: boolean; paint: number; single?: boolean }>
   record?: { score: number; wave: number; hits: number; shots: number }[]
 
   best?: number

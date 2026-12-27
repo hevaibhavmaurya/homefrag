@@ -1,11 +1,12 @@
-import { shirt } from '../../../packages/tracking/shirt.ts'
+import { outfit } from '../../../packages/tracking/outfit.ts'
+
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 async function start() {
   const files = await FilesetResolver.forVisionTasks(self.location.origin + '/vision', true)
   const vision = await PoseLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: self.location.origin + '/vision/pose.task' },
     runningMode: 'VIDEO',
-    numPoses: 3,
+    numPoses: 6,
     minPoseDetectionConfidence: 0.6,
   })
   self.onmessage = ({
@@ -18,7 +19,7 @@ async function start() {
     self.postMessage({
       at,
       poses: result.landmarks,
-      shirts: result.landmarks.map((body) => shirt(body, pixels, w, h)),
+      outfits: result.landmarks.map((body) => outfit(body, pixels, w, h)),
     })
   }
   self.postMessage({ ready: true })

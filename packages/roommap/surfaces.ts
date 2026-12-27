@@ -12,7 +12,11 @@ export class Surfaces {
   }
   addWall(a: Point, b: Point, height = 2.4) {
     if (this.walls.length >= 16 || Math.hypot(a.x - b.x, a.z - b.z) < 0.25) return false
-    this.walls.push({ a: { x: a.x, y: a.y, z: a.z }, b: { x: b.x, y: b.y, z: b.z }, height })
+    this.walls.push({
+      a: { x: a.x, y: a.y, z: a.z },
+      b: { x: b.x, y: b.y, z: b.z },
+      height,
+    })
     return true
   }
   touchesWall(p: Point, r: number) {
@@ -60,11 +64,16 @@ export class Surfaces {
         }
     return false
   }
-  blocked(start: Point, end: Point, now: number) {
+  // A confirmed cell seen recently enough to stop a shot.
+  solid(p: Point, now: number) {
+    const cell = this.cells.get(this.key(p.x, p.y, p.z))
+    return !!cell && cell.hits >= 2 && now - cell.time < 3000
+  }
+  wallTrace(start: Point, end: Point) {
     const x = end.x - start.x,
       y = end.y - start.y,
-      z = end.z - start.z,
-      d = Math.hypot(x, y, z)
+      z = end.z - start.z
+    let nearest = Infinity
     for (const wall of this.walls) {
       const dx = wall.b.x - wall.a.x,
         dz = wall.b.z - wall.a.z
@@ -82,14 +91,32 @@ export class Surfaces {
         start.y + t * y >= wall.a.y &&
         start.y + t * y <= wall.a.y + wall.height
       )
-        return true
+        nearest = Math.min(nearest, t)
     }
-    for (let i = 0.25; i < d - 0.22; i += 0.05) {
-      const cell = this.cells.get(
-        this.key(start.x + (i * x) / d, start.y + (i * y) / d, start.z + (i * z) / d),
+    return nearest === Infinity ? Infinity : nearest * Math.hypot(x, y, z)
+  }
+  // Distance to the first cover along the line, or Infinity.
+  trace(start: Point, end: Point, now: number) {
+    const x = end.x - start.x,
+      y = end.y - start.y,
+      z = end.z - start.z,
+      d = Math.hypot(x, y, z),
+      wall = this.wallTrace(start, end)
+    for (let i = 0.025; i < Math.min(d - 0.01, wall); i += 0.05)
+      if (
+        this.solid(
+          {
+            x: start.x + (i * x) / d,
+            y: start.y + (i * y) / d,
+            z: start.z + (i * z) / d,
+          },
+          now,
+        )
       )
-      if (cell && cell.hits >= 2 && now - cell.time < 3000) return true
-    }
-    return false
+        return i
+    return wall
+  }
+  blocked(start: Point, end: Point, now: number) {
+    return this.trace(start, end, now) < Infinity
   }
 }

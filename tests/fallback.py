@@ -21,23 +21,23 @@ with sync_playwright() as pw:
         clearCameraPipelineModules(){},stop(){window.stopped=true},run(){pipeline.onStart()}
     }
     """))
-    p.goto('http://localhost:3000')
+    p.goto(os.getenv('HOMEFRAG_URL','http://localhost:3000'))
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true')
-    p.click('#lab')
-    p.get_by_text('Try AR drone',exact=True).click()
-    p.wait_for_function("document.querySelector('#hint').textContent.startsWith('Aim at')")
-    p.tap('#mark')
+    p.tap('#start')
+    p.tap('#tracked')
+    p.wait_for_function('!!window.pipeline')
+    # No level floor in view, so the room still opens after a short scan.
     p.evaluate('pipeline.onUpdate()')
-    assert '30 rounds' in p.inner_text('#hint')
+    p.wait_for_timeout(1500)
+    p.evaluate('pipeline.onUpdate();pipeline.onUpdate()')
+    assert '30/30' in p.inner_text('#meters')
     p.tap('#shift')
     p.evaluate('pipeline.onUpdate()')
-    assert '29 rounds' in p.inner_text('#hint'),p.inner_text('#hint')
+    assert '29/30' in p.inner_text('#meters'),p.inner_text('#meters')
     p.tap('#reloadAR')
     p.evaluate('pipeline.onUpdate()')
     assert 'Reloading' in p.inner_text('#hint')
-    p.tap('#aimAR')
-    assert p.inner_text('#aimAR').lower()=='lower'
     p.evaluate("document.body.classList.add('mirror')")
     assert p.locator('#shift').bounding_box()['x']<150
     p.set_viewport_size({'width':390,'height':844})

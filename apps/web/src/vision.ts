@@ -1,3 +1,4 @@
+import { difference, type Outfit } from '../../../packages/tracking/outfit.ts'
 import * as T from 'three'
 import { identify } from '../../../packages/tracking/identity.ts'
 import type { Zone } from '../../../packages/sim/duel.ts'
@@ -11,9 +12,10 @@ export class Vision {
   result?: (objects: Detection[]) => void
   status = 'Loading vision'
   ready = false
+  private profiles = new Map<number, { look: Outfit; at: number }>()
   pending = new Map<
     number,
-    (poses: Parameters<typeof identify>[0], shirts: (string | null)[]) => void
+    (poses: Parameters<typeof identify>[0], outfits: (Outfit | null)[]) => void
   >()
   last = -1000
 
@@ -45,7 +47,7 @@ export class Vision {
       if (typeof e.data.at === 'number') {
         const done = this.pending.get(e.data.at)
         this.pending.delete(e.data.at)
-        done?.(e.data.poses, e.data.shirts)
+        done?.(e.data.poses, e.data.outfits)
         return
       }
       this.ready = !!e.data.ready
@@ -58,7 +60,7 @@ export class Vision {
     now: number,
     phone: T.Vector3,
     dist: number,
-    shirt: string | undefined,
+    seat: number,
     onShot?: (zone: Zone) => void,
   ) {
     const camera = cameraFor(view)
@@ -75,12 +77,28 @@ export class Vision {
     const width = (2 * dist) / view.projectionMatrix[0],
       height = (2 * dist) / view.projectionMatrix[5]
     const expected = { x: 0.5 + 0.5 * phone.x, y: 0.5 - 0.5 * phone.y }
-    this.pending.set(now, (poses, shirts) => {
+    this.pending.set(now, (poses, outfits) => {
       const zone = identify(poses, expected, width, height)
-      const paired = poses.some(
-        (p, i) => shirt && shirts[i] === shirt && identify([p], expected, width, height) !== 'miss',
+      const index =
+        zone === 'miss'
+          ? -1
+          : poses.findIndex((p) => identify([p], expected, width, height) === zone)
+      const sample = outfits[index]
+      const previous = this.profiles.get(seat)
+      const paired = !!(
+        sample &&
+        previous &&
+        now > previous.at &&
+        now - previous.at < 4000 &&
+        difference(previous.look, sample) < 48
       )
-      this.status = poses.length + ' detected · ' + Math.round(performance.now() - now) + ' ms'
+      if (
+        sample &&
+        (!previous || now > previous.at) &&
+        (paired || !previous || now - previous.at >= 4000)
+      )
+        this.profiles.set(seat, { look: sample, at: now })
+      this.status = paired ? 'On target' : 'Centre opponent to scan'
       onShot?.(paired ? zone : 'miss')
     })
     this.worker.postMessage({ pixels, w, h, at: now }, [pixels.buffer])

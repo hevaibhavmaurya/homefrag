@@ -51,29 +51,94 @@ function sample(key: Clip, speed = 1, volume = 0.78, delay = 0, pan = 0) {
   src.start(ctx.currentTime + delay)
   return true
 }
-export function reportShot(model: string, physical = false) {
-  const weight = model === 'scope' || model === 'haymaker' ? 1 : 0.58
-  tone('sine', 150, 42, 0.16, 0.26 * weight)
-  noise(1850, 0.7, 0.22, 0.1 * weight, { at: 0.048, to: 260, pan: -0.3 })
-  if (physical) {
-    noise(980, 0.7, 0.13, 0.11 * weight, { at: 0.029, to: 410, pan: 0.59 })
-    noise(750, 0.6, 0.25, 0.068 * weight, { at: 0.082, to: 185, pan: -0.65 })
+// Keep the mechanical action, muzzle transient and reflections independent.
+// Values shape the existing licensed clips for small phone speakers.
+const reports = {
+  sidekick: {
+    clip: 'pistol',
+    pitch: 1,
+    level: 0.74,
+    body: 225,
+    tail: 0.105,
+    snap: 5300,
+    cycle: 0.064,
+  },
+  chatter: {
+    clip: 'pistol',
+    pitch: 1.17,
+    level: 0.51,
+    body: 202,
+    tail: 0.077,
+    snap: 3950,
+    cycle: 0.051,
+  },
+  rifle: {
+    clip: 'rifle',
+    pitch: 0.88,
+    level: 0.74,
+    body: 137,
+    tail: 0.19,
+    snap: 3160,
+    cycle: 0.082,
+  },
+  carbine: {
+    clip: 'rifle',
+    pitch: 1.08,
+    level: 0.62,
+    body: 179,
+    tail: 0.127,
+    snap: 6700,
+    cycle: 0.062,
+  },
+  haymaker: {
+    clip: 'pump',
+    pitch: 0.97,
+    level: 0.86,
+    body: 111,
+    tail: 0.31,
+    snap: 2580,
+    cycle: 0.15,
+  },
+  scope: { clip: 'long', pitch: 0.95, level: 0.83, body: 124, tail: 0.38, snap: 5900, cycle: 0.22 },
+} as const
+export function reportShot(model: keyof typeof reports, physical = false) {
+  if (!ctx || muted) return
+  const { clip, pitch, level, body, tail, snap, cycle } = reports[model]
+  const loaded = sample(clip, pitch, level)
+  const drift = 0.97 + Math.random() * 0.06
+  tone('sine', body * drift, Math.max(38, body * 0.31), tail, 0.32 * level)
+  noise(snap * drift, 0.7, 0.045, loaded ? 0.22 : 0.85, { to: body * 4 })
+  noise(1550, 0.65, tail, loaded ? 0.14 : 0.62, { at: 0.008, to: 185 })
+  // Stagger the short room returns and the softer far reflection.
+  noise(snap * 0.49, 0.64, tail * 0.7, 0.106 * level, {
+    at: physical ? 0.023 : 0.042,
+    to: 490,
+    pan: 0.54,
+  })
+  noise(1100, 0.65, tail + 0.09, 0.087 * level, {
+    at: physical ? 0.056 : 0.091,
+    to: 260,
+    pan: -0.61,
+  })
+  if (model === 'scope' || model === 'haymaker') {
+    const bolt = model === 'scope'
+    sample('rack', bolt ? 0.68 : 0.94, 0.34, cycle)
+    noise(2650, 2, 0.085, 0.18, { at: bolt ? 0.75 : 0.445, type: 'bandpass', to: 1050, pan: 0.25 })
+    tone('triangle', 610, 145, 0.057, 0.073, { at: bolt ? 0.78 : 0.47 })
+  } else {
+    noise(model === 'rifle' ? 1450 : 3300, 2, 0.038, 0.14, {
+      at: cycle,
+      type: 'bandpass',
+      pan: 0.24,
+    })
+    tone('triangle', body * 3, body, 0.036, 0.052, { at: cycle })
   }
   if (!physical) {
     // Spent casing taps a hard surface, then settles.
     const landing = (model === 'scope' || model === 'haymaker' ? 0.69 : 0.39) + Math.random() * 0.09
-    tone('sine', 3820, 3680, 0.086, 0.043, { at: landing, pan: 0.74 })
-    tone('sine', 2950, 2870, 0.066, 0.024, { at: landing + 0.082, pan: 0.83 })
+    tone('sine', 3820, 3680, 0.045, 0.018, { at: landing, pan: 0.74 })
+    tone('sine', 2950, 2870, 0.035, 0.009, { at: landing + 0.082, pan: 0.83 })
   }
-  if (model === 'scope') {
-    if (!sample('long')) sfx.haymaker()
-  } else if (model === 'haymaker') {
-    sfx.haymaker()
-    sample('rack', 0.82, 0.36, 0.33)
-  } else if (model === 'sidekick') sfx.sidekick()
-  else if (model === 'chatter') {
-    if (!sample('pistol', 1.2, 0.65)) sfx.chatter()
-  } else if (!sample('rifle', model === 'rifle' ? 0.86 : 1)) sfx.chatter()
 }
 let ctx: AudioContext,
   out: GainNode,

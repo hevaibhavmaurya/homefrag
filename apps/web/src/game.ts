@@ -38,7 +38,8 @@ const COLOURS = { gnat: 0xe8391c, lancer: 0x0f7f86, shellback: 0xf1e7d3, oversee
 
 type Kind = keyof typeof DRONES
 type Spec = (typeof DRONES)[Kind]
-type Weapon = (typeof GUNS)[number] & ReturnType<typeof makeGun> & { ammo: number; reserve: number }
+type Weapon = (typeof GUNS)[number] &
+  ReturnType<typeof makeGun> & { ammo: number; reserve: number; single: boolean }
 type Pod = { g: T.Group; hp: number; max: number }
 type Drone = Omit<ReturnType<typeof makeDrone>, 'pods'> & {
   type: Kind
@@ -198,7 +199,7 @@ export class Game {
       const m = makeGun(c.model)
       m.g.visible = false
       this.hold.add(m.g)
-      return { ...c, ...m, reserve: c.mag * 2, ammo: c.mag }
+      return { ...c, ...m, single: false, reserve: c.mag * 2, ammo: c.mag }
     })
     this.gunIx = 3
     this.aiming = false
@@ -656,7 +657,7 @@ export class Game {
     sfx.reloadOut()
   }
   gunStep(dt: number) {
-    this.cool -= dt
+    this.cool = this.cool > 1e-6 ? this.cool - dt : 0
     const g = this.gun
     const tube = g.model === 'haymaker'
     if (tube && this.fresh && g.ammo && this.cool <= 0) this.reloading = 0
@@ -679,8 +680,8 @@ export class Game {
       this.fresh = false
       return
     }
-    if ((this.trigger && g.auto) || this.fresh) {
-      if (this.cool <= 0) {
+    if ((this.trigger && g.auto && !g.single) || this.fresh) {
+      if (this.cool <= 1e-6) {
         this.fresh = false
         this.shoot()
       }
@@ -703,7 +704,7 @@ export class Game {
       return
     }
     g.ammo--
-    this.cool = 60 / g.rpm
+    this.cool = 60 / g.rpm + (g.auto && !g.single ? Math.max(-1 / 60, this.cool) : 0)
     this.recoil = Math.min(this.recoil + g.kick * (g.device.visible ? 0.8 : 1), 2.6)
     this.shots++
     reportShot(g.model)
@@ -908,7 +909,7 @@ export class Game {
     this.zoom +=
       (aim - this.zoom) * (1 - Math.exp((-dt * 3000) / (g.ads + (g.device.visible ? 35 : 0))))
     this.setFov(this.baseFov * (1 - (g.model === 'scope' ? 0.68 : 0.34) * this.zoom))
-    this.recoil *= Math.exp(-dt * 13)
+    this.recoil *= Math.exp(-dt * this.gun.recovery)
     this.draw = Math.max(0, (this.draw || 0) - dt * 4)
     this.shake = Math.max(0, this.shake - dt * 3)
     this.muzzleLight.intensity *= Math.exp(-dt * 30)

@@ -52,9 +52,9 @@ import { cameraFov } from '../src/device.ts'
 test('Stable placement rejects walls and isolated hits', () => {
   const floor = new FloorScan()
   assert.equal(floor.accept(100, 1.3, 0.1), false)
-  for (let t = 200; t < 3200; t += 100) assert.equal(floor.accept(t, 1.3, 1), false)
-  assert.ok(floor.accept(3200, 1.3, 1))
-  assert.equal(floor.accept(3300, 1.65, 1), false)
+  for (let t = 200; t < 1000; t += 100) assert.equal(floor.accept(t, 1.3, 1), false)
+  assert.ok(floor.accept(1000, 1.3, 1))
+  assert.equal(floor.accept(1100, 1.65, 1), false)
 })
 test('Room flight is independent of camera movement and projection', () => {
   const base = new Vector3(0, -1.3, -3),
@@ -116,4 +116,104 @@ test('flight path goes around an occluding wall and reaches open space', () => {
     assert.ok(!map.occupied(p, 0.18, 0))
   }
   assert.ok(p.distanceTo(goal) < 0.12)
+})
+
+import { Incoming } from '../src/incoming.ts'
+import { Scene } from 'three'
+test('room fire keeps the launch trajectory and respects movement and cover', () => {
+  const scene = new Scene(),
+    bolts = new Incoming(scene),
+    map = new Surfaces()
+  const drone = new Vector3(0, 0, -3),
+    eye = new Vector3()
+  const shoot = () => bolts.launch(drone, eye, 3, 12)
+  shoot()
+  assert.equal(bolts.step(0.5, eye, map, 0), 0)
+  assert.equal(bolts.step(0.7, eye, map, 700), 12)
+  shoot()
+  assert.equal(bolts.step(0.5, eye, map, 0), 0)
+  assert.equal(bolts.step(0.6, new Vector3(0.68, 0, 0), map, 600), 0)
+  assert.equal(bolts.step(1, eye, map, 1600), 0)
+  shoot()
+  map.addWall(new Vector3(-1, -1, -1.3), new Vector3(1, -1, -1.3))
+  assert.equal(bolts.step(1, eye, map, 2000), 0)
+  assert.ok(scene.children.every((o) => !o.visible))
+  map.clear()
+  shoot()
+  bolts.clear()
+  assert.equal(bolts.step(1, eye, map, 3000), 0)
+})
+
+import { exposure, barrelStop } from '../../../packages/roommap/sight.ts'
+import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
+test('leaning past a wall edge reveals a target gradually', () => {
+  const map = new Surfaces(),
+    target = { x: 0, y: 1.2, z: -4 }
+  map.addWall({ x: -3, y: 0, z: -1 }, { x: 0, y: 0, z: -1 })
+  const share = (x) => {
+    const eye = { x, y: 1.4, z: 0 }
+    return exposure(eye, target, 0.3, (p) => map.blocked(eye, p, 0))
+  }
+  assert.equal(share(-0.6), 0)
+  assert.equal(share(0.6), 1)
+  assert.ok(share(0) > 0 && share(0) < 1)
+  for (let x = -0.6; x < 0.6; x += 0.05) assert.ok(share(x + 0.05) >= share(x))
+})
+test('the barrel must clear a corner even when the eye already does', () => {
+  const map = new Surfaces(),
+    end = { x: 0.2, y: 1.4, z: -4 }
+  // Cover on the right, the gun is held right of the eye.
+  map.addWall({ x: 0.06, y: 0, z: -0.6 }, { x: 3, y: 0, z: -0.6 })
+  const eye = { x: 0, y: 1.4, z: 0 },
+    hip = { x: 0.09, y: 1.3, z: -0.4 },
+    aimed = { x: 0, y: 1.36, z: -0.4 }
+  assert.equal(map.blocked(eye, end, 0), false)
+  assert.ok(Math.abs(barrelStop(map, eye, hip, end, 0) - 0.2) < 0.02)
+  assert.equal(barrelStop(map, eye, aimed, end, 0), Infinity)
+  // A muzzle poked through the wall does not shoot from the far side.
+  assert.equal(barrelStop(map, { x: 0.3, y: 1.4, z: -0.3 }, { x: 0.3, y: 1.3, z: -0.8 }, end, 0), 0)
+})
+test('one noisy depth cell does not stop the barrel, solid furniture does', () => {
+  const map = new Surfaces(),
+    eye = { x: 0, y: 1, z: 0 },
+    muzzle = { x: 0.05, y: 0.95, z: -0.3 },
+    end = { x: 0.05, y: 0.95, z: -4 }
+  const see = (z) => [0, 100].forEach((t) => map.observe({ x: 0.05, y: 0.95, z }, t))
+  see(-0.75)
+  assert.equal(barrelStop(map, eye, muzzle, end, 100), Infinity)
+  see(-0.65)
+  assert.ok(barrelStop(map, eye, muzzle, end, 100) < 0.5)
+})
+test('a drone needs fresh aim after losing you, but not after a flicker', () => {
+  const run = (gap) => {
+    const w = new AnchoredWaves(3)
+    while (w.attack > 0.1) w.tick(0.05, true)
+    for (let t = 0; t < gap; t += 0.05) w.tick(0.05, false)
+    let wait = 0
+    while (!w.tick(0.05, true)) wait += 0.05
+    return wait
+  }
+  assert.ok(run(0.1) < 0.15)
+  assert.ok(run(1) > new AnchoredWaves(3).enemy.charge)
+})
+test('drones fly to an opening when the player hides', () => {
+  const map = new Surfaces(),
+    patrol = new Patrol(),
+    body = new Object3D(),
+    base = new Vector3(0, 0, -2.5),
+    right = new Vector3(1, 0, 0),
+    eye = new Vector3(0, 1.4, 0)
+  const step = (n) => {
+    let seen = 0
+    for (let i = 0; i < n; i++) {
+      patrol.update(body, 1 / 60, base, right, eye, 0.2, 1, true, map, 0)
+      if (!map.blocked(eye, body.position, 0)) seen++
+      assert.ok(!map.touchesWall(body.position, 0.1))
+    }
+    return seen
+  }
+  step(300)
+  map.addWall({ x: -0.7, y: 0, z: -1 }, { x: 0.35, y: 0, z: -1 })
+  step(240)
+  assert.ok(step(900) > 200)
 })

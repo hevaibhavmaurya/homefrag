@@ -1,7 +1,8 @@
+import { previewKit } from './kit.ts'
+import { throwable } from './throwables.ts'
 import { Fx } from './fx.ts'
 import { StepScan } from '../../../packages/roommap/scan.ts'
 import { save } from './device.ts'
-import { shirts, type Shirt } from '../../../packages/tracking/shirt.ts'
 import { cameraDuel } from './cameraDuel.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
@@ -32,22 +33,23 @@ type State = Pick<
   now: number
 }
 const useDuel = create(() => ({ state: null as State | null, damage: 0 }))
-let tokenKey = '',
-  colour: Shirt | undefined
-const jersey = () => colour ?? shirts[useDuel.getState().state?.i ?? 0]
+let tokenKey = ''
 const act = (event: Action) => {
-  if (socket.connected && !useDuel.getState().state?.paused)
-    socket.emit(
-      'action',
-      event.type === 'ready' ? { ...event, shirt: event.shirt ?? jersey() } : event,
-    )
+  if (socket.connected && !useDuel.getState().state?.paused) socket.emit('action', event)
 }
 let dmgTimer = 0,
   weapon = 3
 
 const el = (id: string) => document.getElementById(id)!
 const panel = el('panel') as HTMLDialogElement
-const useLab = create(() => ({ code: '', count: 0, step: 0, error: '', ar: false, busy: false }))
+const useLab = create(() => ({
+  code: '',
+  count: 0,
+  step: 0,
+  error: '',
+  ar: false,
+  busy: false,
+}))
 const update = useLab.setState
 const socket = io({
   autoConnect: false,
@@ -102,7 +104,11 @@ socket.on('state', ({ code, count, step }) =>
   update({ code, count, step, busy: !!stopCamera, error: '' }),
 )
 socket.on('connect_error', () => {
-  if (!tokenKey) update({ busy: false, error: 'Pairing server unavailable. Local preview only.' })
+  if (!tokenKey)
+    update({
+      busy: false,
+      error: 'Pairing server unavailable. Local preview only.',
+    })
 })
 socket.on('denied', () => dropped('Room missing or full. Check the code.'))
 function pair(code: string, format: Format = 'duel') {
@@ -138,7 +144,9 @@ roomPlay.onclick = async () => {
 el('lab').onclick = async () => {
   weapon = window.homefrag.game.gunIx
   panel.showModal()
-  update({ ar: !!(await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false)) })
+  update({
+    ar: !!(await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false)),
+  })
 }
 let stopCamera: (() => void) | undefined
 function prepareCamera() {
@@ -147,7 +155,6 @@ function prepareCamera() {
   update({ busy: true, error: '' })
   stopCamera = cameraDuel(
     weapon,
-    jersey(),
     () =>
       useLab.getState().count === useDuel.getState().state?.players.length
         ? useDuel.getState().state
@@ -181,7 +188,11 @@ function RangeGun({ weapon }: { weapon: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const node = canvas.current!,
-      renderer = new T.WebGLRenderer({ canvas: node, alpha: true, antialias: true })
+      renderer = new T.WebGLRenderer({
+        canvas: node,
+        alpha: true,
+        antialias: true,
+      })
     const gun = window.homefrag.game.guns[weapon],
       model = equipped(gun.g)
     const rig = {
@@ -207,7 +218,7 @@ function RangeGun({ weapon }: { weapon: number }) {
       if (p.ammo < rig.ammo) fired = now
       rig.ammo = p.ammo
       const elapsed = (now - fired) / 1000,
-        kick = Math.exp(-elapsed * 13) * gun.kick
+        kick = Math.exp(-elapsed * gun.recovery) * gun.kick
       const r = p.reload
         ? T.MathUtils.clamp(1 - (p.reload - m.now) / (reloadSeconds(gun) * 1000), 0, 1)
         : 0
@@ -241,6 +252,47 @@ function RangeGun({ weapon }: { weapon: number }) {
 }
 
 function Match({ state: m }: { state: State }) {
+  const pointer = useRef<{ x: number; y: number } | null>(null)
+  const due = useRef(0)
+  const shoot = () => {
+    const state = useDuel.getState().state,
+      at = performance.now()
+    if (
+      !state ||
+      !pointer.current ||
+      state.paused ||
+      state.phase !== 'fight' ||
+      state.now < state.start ||
+      at < due.current
+    )
+      return
+    const p = state.players[state.i],
+      g = GUNS[p.weapon]
+    if (!p.ammo || (p.reload && g.model !== 'haymaker')) return
+    act({
+      type: 'fire',
+      ...pointer.current,
+      seen: state.now,
+      age: 0,
+      depth: 0,
+      zone: 'miss',
+    })
+    reportShot(g.model)
+    due.current = (at - due.current <= 24 ? due.current : at) + 60000 / g.rpm
+  }
+  useEffect(() => {
+    if (m.phase !== 'fight' || m.paused) {
+      pointer.current = null
+      return
+    }
+    let frame = 0
+    function run() {
+      if (pointer.current) shoot()
+      frame = requestAnimationFrame(run)
+    }
+    frame = requestAnimationFrame(run)
+    return () => cancelAnimationFrame(frame)
+  }, [m.phase, m.paused])
   const damage = useDuel((s) => s.damage)
   const me = m.players[m.i],
     other = m.players[1 - m.i],
@@ -272,18 +324,34 @@ function Match({ state: m }: { state: State }) {
       <div
         className="field"
         onPointerDown={(e) => {
-          if (innerHeight >= innerWidth || !live || !me.ammo || me.reload) return
+          if (innerHeight >= innerWidth || !live || (e.isTrusted && !e.isPrimary)) return
           const box = e.currentTarget.getBoundingClientRect()
-          act({
-            type: 'fire',
+          pointer.current = {
             x: (e.clientX - box.left) / box.width,
             y: (e.clientY - box.top) / box.height,
-            seen: m.now,
-            age: 0,
-            depth: 0,
-            zone: 'miss',
-          })
-          reportShot(GUNS[me.weapon].model)
+          }
+          shoot()
+          const gun = window.homefrag.game.guns[me.weapon]
+          if (!gun.auto || gun.single) pointer.current = null
+          else if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId)
+          else pointer.current = null
+        }}
+        onPointerMove={(e) => {
+          if (!pointer.current || !e.isPrimary) return
+          const box = e.currentTarget.getBoundingClientRect()
+          pointer.current = {
+            x: T.MathUtils.clamp((e.clientX - box.left) / box.width, 0, 1),
+            y: T.MathUtils.clamp((e.clientY - box.top) / box.height, 0, 1),
+          }
+        }}
+        onPointerUp={() => {
+          pointer.current = null
+        }}
+        onPointerCancel={() => {
+          pointer.current = null
+        }}
+        onLostPointerCapture={() => {
+          pointer.current = null
         }}
       >
         <RangeGun weapon={me.weapon} />
@@ -353,8 +421,123 @@ function launch(mode: 'cube' | 'drone' | 'room') {
 }
 const invite = new URLSearchParams(location.search).get('join')?.match(/^[A-Z]{4}$/)?.[0] ?? ''
 if (invite) el('lab').textContent = 'Join ' + invite
+function LoadoutPreview({ slot }: { slot: number }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.src = previewKit(slot)
+  }, [slot])
+  return <img ref={ref} alt="" />
+}
+function Chevron({ back = false }: { back?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+    >
+      <path d={back ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+    </svg>
+  )
+}
+function Cross() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.8"
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+function Choice({
+  label,
+  items,
+  index,
+  choose,
+  guns = false,
+  disabled = false,
+}: {
+  label: string
+  items: string[]
+  index: number
+  choose: (i: number) => void
+  guns?: boolean
+  disabled?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  return (
+    <>
+      <button
+        type="button"
+        className="choice"
+        aria-label={label}
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={() => dialog.current?.showModal()}
+      >
+        {items[index]}
+        <Chevron />
+      </button>
+      <dialog
+        ref={dialog}
+        className="kitSheet"
+        aria-label={guns ? 'Select weapon' : 'Match format'}
+        onClick={(e) => {
+          if (e.target === dialog.current) dialog.current.close()
+        }}
+      >
+        <div>
+          <header>
+            <h2>{guns ? 'Select weapon' : 'Match format'}</h2>
+            <button aria-label="Close" onClick={() => dialog.current?.close()}>
+              <Cross />
+            </button>
+          </header>
+          <div className={guns ? 'grid grid-cols-3' : 'formats'}>
+            {items.map((item, i) => (
+              <button
+                key={item}
+                aria-pressed={i === index}
+                data-choice={i}
+                onClick={() => {
+                  choose(i)
+                  dialog.current?.close()
+                }}
+              >
+                {guns && <LoadoutPreview slot={i} />}
+                <strong>{item}</strong>
+                {guns && (
+                  <small>
+                    {GUNS[i].auto
+                      ? window.homefrag.game.guns[i].single
+                        ? 'SEMI'
+                        : 'AUTO'
+                      : i === 4
+                        ? 'PUMP'
+                        : i === 5
+                          ? 'BOLT'
+                          : 'SEMI'}
+                    　/　{GUNS[i].mag} RDS
+                  </small>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      </dialog>
+    </>
+  )
+}
 function Controls() {
-  const [, refresh] = useState(0)
   const [selected, select] = useState(weapon)
   useEffect(() => {
     const sync = () => select(window.homefrag.game.gunIx)
@@ -372,208 +555,231 @@ function Controls() {
   const seats = m?.players.length ?? 2
   const { code, count, step, error, ar, busy } = useLab()
   const duel = !!code && seats === 2
-  const local = m?.players[m.i],
-    friend = m?.players[1 - m.i]
+  const local = m?.players[m.i]
+  useEffect(() => {
+    if (code && m?.phase === 'lobby' && !m.paused && !local?.ready)
+      act({ type: 'loadout', weapon: selected })
+  }, [code, m?.phase, m?.i, m?.paused, local?.ready, selected, count])
   if (m && m.phase !== 'lobby' && m.players[m.i].ready === 'range') return <Match state={m} />
+  const formats: Record<Format, string> = {
+    duel: '1 vs 1',
+    ffa3: 'Free for all · 3',
+    ffa4: 'Free for all · 4',
+    teams4: '2 vs 2',
+    teams6: '3 vs 3',
+  }
+  const ready = m?.players.filter((p) => p.ready).length ?? 0
+  const full = !!m && count === seats
+  const team = m?.format.startsWith('teams')
+  const mode = m?.players.find((x) => x.ready)?.ready
+  const values = Object.keys(formats) as Format[]
+  const cycle = (delta: number) =>
+    setFormat(values[(values.indexOf(format) + delta + values.length) % values.length])
+  const share = () => {
+    const url = location.origin + '/?join=' + code
+    if (navigator.share)
+      void navigator.share({ text: 'Join Homefrag · ' + code, url }).catch(() => {})
+    else if (navigator.clipboard)
+      void navigator.clipboard
+        .writeText(url)
+        .then(() => update({ error: 'Invite copied · ' + code }))
+        .catch(() => update({ error: 'Share code ' + code }))
+    else update({ error: 'Share code ' + code })
+  }
   return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        {duel || (!code && format === 'duel')
-          ? 'Camera 1v1 · Same room · Two phones'
-          : ar
-            ? 'WebXR available'
-            : 'Camera teams · Wear distinct solid colours'}
-      </div>
-      <p id="status">
-        {error ||
-          (code
-            ? code +
-              '  ·  ' +
-              count +
-              '/' +
-              seats +
-              ' connected' +
-              (count < seats
-                ? ' · Share the code with your friend'
-                : duel
-                  ? local?.ready
-                    ? ' · Waiting for your friend'
-                    : busy
-                      ? ' · Allow camera access. Loading detection…'
-                      : friend?.ready
-                        ? ' · Your friend is ready. Tap Ready below.'
-                        : ' · Both players tap Ready'
-                  : '')
-            : 'Create a room or join with four letters.')}
-      </p>
-      {!code && (
-        <div className="flex flex-wrap gap-2">
-          <select
-            aria-label="Room format"
-            value={format}
-            onChange={(e) => setFormat(e.target.value as Format)}
-          >
-            <option value="duel">1 vs 1</option>
-            <option value="ffa3">FFA · 3</option>
-            <option value="ffa4">FFA · 4</option>
-            <option value="teams4">2 vs 2</option>
-            <option value="teams6">3 vs 3</option>
-          </select>
-          <button disabled={busy} onClick={() => pair('', format)}>
-            Host
-          </button>
-          <input
-            aria-label="Room code"
-            value={input}
-            maxLength={4}
-            placeholder="CODE"
-            onChange={(e) => set(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-          />
-          <button disabled={busy || input.length !== 4} onClick={() => pair(input)}>
-            Join
-          </button>
+    <section className="matchHall">
+      <header>
+        <button aria-label={code ? 'Leave room' : 'Back'} onClick={() => panel.close()}>
+          <Chevron back />
+        </button>
+        <h2>{code ? 'Ready room' : 'Play with friends'}</h2>
+        <span>
+          {code
+            ? formats[m?.format ?? format] + '   /   ' + count + ' of ' + seats
+            : 'Private match'}
+        </span>
+      </header>
+      {!code || !m ? (
+        <div className="matchDoors">
+          <article>
+            <small>01　 /　 CREATE</small>
+            <h3>Host a match</h3>
+            <div className="picker">
+              <button aria-label="Previous mode" onClick={() => cycle(-1)}>
+                <Chevron back />
+              </button>
+              <Choice
+                label="Room format"
+                items={values.map((v) => formats[v])}
+                index={values.indexOf(format)}
+                choose={(i) => setFormat(values[i])}
+              />
+              <button aria-label="Next mode" onClick={() => cycle(1)}>
+                <Chevron />
+              </button>
+            </div>
+            <button
+              className="launch"
+              aria-label="Host"
+              disabled={busy}
+              onClick={() => pair('', format)}
+            >
+              Create room
+            </button>
+          </article>
+          <article>
+            <small>02　 /　 INVITE</small>
+            <h3>Join a friend</h3>
+            <input
+              aria-label="Room code"
+              value={input}
+              maxLength={4}
+              placeholder="CODE"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              onChange={(e) => set(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && input.length === 4 && !busy) pair(input)
+              }}
+            />
+            <button
+              className="launch"
+              aria-label="Join"
+              disabled={busy || input.length !== 4}
+              onClick={() => pair(input)}
+            >
+              Join room
+            </button>
+          </article>
         </div>
-      )}
-      {code && m && (
+      ) : (
         <div className="seats">
-          <button
-            onClick={() => {
-              if (navigator.share)
-                void navigator
-                  .share({
-                    text: 'Join my Homefrag room ' + code,
-                    url: location.origin + '/?join=' + code,
-                  })
-                  .catch(() => {})
-              else
-                void navigator.clipboard
-                  .writeText(location.origin + '/?join=' + code)
-                  .then(() => update({ error: 'Invite copied · ' + code }))
-                  .catch(() => update({ error: 'Share code ' + code }))
-            }}
-          >
-            Invite · {code}
-          </button>
-          {m.players.map((p, i) => (
-            <div key={i}>
-              {m.format.startsWith('teams') ? (i % 2 ? 'Gold' : 'Blue') : 'P' + (i + 1)}{' '}
-              {i === m.i ? '· You ' : ''} {p.shirt}
-              {m.format.startsWith('teams') &&
-                count === seats &&
-                i % 2 !== m.i % 2 &&
-                !m.players.some((x) => x.ready) && (
+          <div className="roomStrip">
+            <button onClick={share}>Invite　{code}</button>
+            <span>
+              Ready　{ready} / {seats}
+            </span>
+            <b>You　 P{m.i + 1}</b>
+          </div>
+          <div className={duel ? 'roster two' : 'roster'}>
+            {m.players.map((p, i) => (
+              <article
+                key={i}
+                className={
+                  (team && i % 2 ? 'gold ' : '') +
+                  (i === m.i ? 'mine ' : '') +
+                  (i >= count ? 'vacant' : '')
+                }
+                style={{ order: team ? (i % 2) * 10 + i : i }}
+              >
+                <small>{team ? (i % 2 ? 'GOLD' : 'BLUE') : i === 0 ? 'HOST' : 'PLAYER'}</small>
+                {i < count && <LoadoutPreview slot={i === m.i ? selected : p.weapon} />}
+                <strong>{i < count ? 'P' + (i + 1) : '+'}</strong>
+                <span>
+                  {i >= count
+                    ? 'Open'
+                    : p.ready
+                      ? 'Ready'
+                      : i === m.i
+                        ? busy
+                          ? 'Scanning…'
+                          : 'You'
+                        : 'Connected'}
+                </span>
+                <small>{i < count ? GUNS[i === m.i ? selected : p.weapon].name : ''}</small>
+                {team && full && i % 2 !== m.i % 2 && !ready && !busy && (
                   <button onClick={() => act({ type: 'swap', seat: i })}>
-                    {m.swaps[i] === m.i ? 'Accept swap' : m.swaps[m.i] === i ? 'Requested' : 'Swap'}
+                    {m.swaps[i] === m.i ? 'Accept' : m.swaps[m.i] === i ? 'Sent' : 'Swap'}
                   </button>
                 )}
-              {i < count
-                ? p.ready
-                  ? '✓ Ready · ' + GUNS[p.weapon].name
-                  : i === m.i && busy
-                    ? '· Starting camera…'
-                    : '· Connected'
-                : '· Open'}
+              </article>
+            ))}
+          </div>
+          <div className="launchRow">
+            <div className="gearSelect">
+              <small>Loadout</small>
+              <Choice
+                guns
+                label="Loadout"
+                items={GUNS.map((g) => g.name)}
+                index={selected}
+                disabled={busy || !!local?.ready}
+                choose={(i) => {
+                  weapon = i
+                  select(i)
+                }}
+              />
             </div>
-          ))}
-        </div>
-      )}
-      {count === seats && (
-        <>
-          <label>
-            Loadout{' '}
-            <select
-              disabled={busy || !!local?.ready}
-              value={selected}
-              onChange={(e) => {
-                weapon = Number(e.target.value)
-                select(weapon)
-              }}
-            >
-              {GUNS.map((g, i) => (
-                <option key={g.id} value={i}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            My shirt{' '}
-            <select
-              aria-label="Shirt colour"
-              disabled={busy || !!local?.ready}
-              value={jersey()}
-              onChange={(e) => {
-                colour = e.target.value as Shirt
-                refresh((n) => n + 1)
-              }}
-            >
-              {shirts.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <p>
-            Wear a different solid colour each. Select your shirt before joining. Keep bystanders
-            out of view. Similar colours can confuse detection.
-          </p>
-          {m && !m.players.some((p) => p.ready && p.ready !== 'camera') && (
-            <>
+            {full && !busy && !local?.ready && duel && (!mode || mode === 'range') && (
               <button
+                id="duel"
+                onClick={() => {
+                  initAudio()
+                  act({ type: 'ready', mode: 'range', weapon })
+                }}
+              >
+                {mode ? 'Ready · Target duel' : 'Target duel'}
+              </button>
+            )}
+            {ar && full && !busy && (!mode || mode === 'room') && (
+              <button onClick={() => launch('room')}>Depth AR</button>
+            )}
+            {busy || local?.ready ? (
+              <button onClick={() => (stopCamera ? stopCamera() : act({ type: 'leave' }))}>
+                Cancel ready
+              </button>
+            ) : null}
+            {(!mode || mode === 'camera') && (
+              <button
+                className="launch"
                 id="cameraReady"
-                disabled={busy || m.players.some((p, i) => i !== m.i && p.shirt === jersey())}
+                disabled={busy || !full}
                 onClick={prepareCamera}
               >
-                {busy ? 'Starting…' : duel ? 'Ready · Camera 1v1' : 'Ready · Camera match'}
+                {!full
+                  ? 'Waiting for players'
+                  : local?.ready
+                    ? 'You are ready'
+                    : busy
+                      ? 'Starting…'
+                      : duel
+                        ? 'Ready · Camera 1v1'
+                        : 'Ready · Camera match'}
               </button>
-              {busy && !duel && <button onClick={() => stopCamera?.()}>Cancel</button>}
-            </>
-          )}
-          {duel && (
-            <>
-              {busy ? (
-                <button onClick={() => stopCamera?.()}>Cancel</button>
-              ) : local?.ready === 'range' ? (
-                <button onClick={() => act({ type: 'leave' })}>Cancel ready</button>
-              ) : (
-                (!friend?.ready || friend.ready === 'range') && (
-                  <button
-                    id="duel"
-                    onClick={() => {
-                      initAudio()
-                      act({ type: 'ready', mode: 'range', weapon })
-                    }}
-                  >
-                    {friend?.ready === 'range' ? 'Ready · Target duel' : 'Target duel'}
-                  </button>
-                )
-              )}
-              <p>
-                {local?.ready === 'range' || friend?.ready === 'range'
-                  ? 'Tap the moving target to score. First to two rounds wins.'
-                  : 'Both players choose the same mode. Centre your rival and tap Fire.'}
-              </p>
-            </>
-          )}
-          {ar && !busy && !m?.players.some((p) => p.ready && p.ready !== 'room') && (
-            <button onClick={() => launch('room')}>Enter depth match</button>
-          )}
-          {ar && (
-            <p>
-              For depth mode only, all phones need WebXR and depth. Mark the same floor points A and
-              B in order.
-            </p>
-          )}
-        </>
+            )}
+          </div>
+        </div>
       )}
+      <footer id="status" role="status">
+        {error ||
+          (!code
+            ? busy
+              ? 'Connecting…'
+              : 'Play in the same room. Share your four-letter code with friends.'
+            : !full
+              ? 'Tap Invite to share your room.'
+              : mode === 'range'
+                ? 'Both players choose Target duel. Tap the moving target.'
+                : mode === 'room'
+                  ? 'Mark the same two spots on the floor in order.'
+                  : busy && !local?.ready
+                    ? 'Allow camera access. Loading player detection…'
+                    : local?.ready
+                      ? 'Waiting for the other players. The countdown starts automatically.'
+                      : duel
+                        ? 'Both tap Ready. Centre your friend to scan their outfit. Keep others out of view.'
+                        : 'Tap Ready. In play, centre each player and tap their P number to learn their outfit.')}
+      </footer>
       {location.search.includes('test=arena') && (
-        <>
+        <aside>
+          {step * 10} cm{' '}
           <button onClick={move}>{step === 4 ? 'Reset cube' : 'Move cube +10 cm'}</button>
           <button onClick={() => launch('cube')}>AR cube</button>
           <button onClick={() => launch('drone')}>AR drone</button>
-        </>
+        </aside>
       )}
-      <button onClick={() => panel.close()}>{code ? 'Leave room' : 'Back'}</button>
-    </>
+    </section>
   )
 }
 createRoot(el('controls')).render(<Controls />)
@@ -583,6 +789,8 @@ import { Vision, cameraFor } from './vision.ts'
 import { ShotGate } from '../../../packages/tracking/shot.ts'
 import { depthAt, rayDistance } from '../../../packages/roommap/depth.ts'
 import { makeDrone } from './models.ts'
+import { DepthMask, WallMask, drawFirst } from './occlusion.ts'
+import { exposure } from '../../../packages/roommap/sight.ts'
 let xrActive = false
 
 async function startXR(mode: 'cube' | 'drone' | 'room') {
@@ -670,6 +878,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   viewGun.visible = true
   hold.add(viewGun)
   hold.scale.setScalar(0.78)
+  drawFirst(hold)
   const trigger = el('shift')
   const brake = window.homefrag.game.guns[selected].device.visible
   let held = false,
@@ -687,7 +896,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   const press = (e: PointerEvent) => {
     if (paused() || !axis || mode === 'cube' || e.button !== 0) return
     trigger.setPointerCapture(e.pointerId)
-    held = spec.auto
+    held = spec.auto && !window.homefrag.game.guns[selected].single
     firing = true
   }
   trigger.addEventListener('pointerdown', press)
@@ -722,6 +931,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   const gear = mode === 'drone' ? new RoomGear(scene, surfaces, patrol) : null
   scene.add(cube, ring, drone.g, light, hold, key, rim)
   drone.g.visible = false
+  const depthMask = new DepthMask(scene),
+    wallMask = new WallMask(scene)
   let a: T.Vector3 | undefined,
     axis: T.Vector3 | undefined,
     ready = false
@@ -729,10 +940,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   const effects = vision && !save.read().reduced ? new Fx(scene) : null
   const bombs = vision
     ? Array.from({ length: 6 }, () => {
-        const mesh = new T.Mesh(
-          new T.SphereGeometry(0.055, 12, 8),
-          new T.MeshStandardMaterial({ color: 0x536042, emissive: 0x702600 }),
-        )
+        const mesh = throwable(0)
         mesh.visible = false
         scene.add(mesh)
         return mesh
@@ -741,6 +949,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   let previousHp = 0,
     seenBlasts = 0
   if (vision) {
+    frag.dataset.kind = 'Frag'
     frag.onpointerdown = frag.onpointerup = frag.onpointercancel = frag.onlostpointercapture = null
     frag.onclick = () => {
       if (lastPose) {
@@ -807,7 +1016,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     a = axis = undefined
     ready = false
     cube.visible = false
-    mark.textContent = mode === 'drone' ? 'Place drone' : 'Mark A'
+    mark.hidden = mode === 'drone'
+    mark.textContent = mode === 'drone' ? 'Scanning' : 'Mark A'
   }
   reset()
   overlay.hidden = false
@@ -826,10 +1036,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       frag.disabled = false
     }
     el('meters').hidden = true
-    for (const mesh of bombs) {
-      mesh.geometry.dispose()
-      mesh.material.dispose()
-    }
+
     vision?.dispose()
     furniture?.dispose()
     if (vision) act({ type: 'leave' })
@@ -839,6 +1046,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     if (innerWidth > innerHeight && (mode !== 'drone' || useLab.getState().code)) panel.showModal()
     else socket.disconnect()
     renderer.setAnimationLoop(null)
+    depthMask.dispose()
+    wallMask.dispose()
     for (const obj of [cube, ring]) {
       obj.geometry.dispose()
       obj.material.dispose()
@@ -891,9 +1100,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       perp.crossVectors(axis, new T.Vector3(0, 1, 0))
       if (vision) act({ type: 'ready', mode: 'room', weapon, baseline })
     }
-    let previous = 0,
-      frames = 0,
-      fps = 0
+    let trackingSince = 0
     renderer.setAnimationLoop((now, frame) => {
       if (!frame) return
       if (paused()) {
@@ -923,9 +1130,12 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         (!anchor || anchored) && !current?.emulatedPosition && session.visibilityState === 'visible'
           ? current
           : null
-      const hit = pose && !axis ? frame.getHitTestResults(source)[0]?.getPose(space) : null
+      const hit =
+        pose && (!axis || mode === 'drone')
+          ? frame.getHitTestResults(source)[0]?.getPose(space)
+          : null
       ready = ring.visible = !!hit
-      if (hit) {
+      if (hit && !axis) {
         ring.position.setFromMatrixPosition(ring.matrix.fromArray(hit.transform.matrix))
         if (mode !== 'cube' && pose) {
           const height = pose.transform.position.y - ring.position.y
@@ -934,6 +1144,22 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           if (mode === 'drone' && scan.accept(now, height, up)) mark.click()
         }
       } else scan.reset()
+      if (!pose || axis) trackingSince = 0
+      if (mode === 'drone' && !axis && pose) {
+        ring.visible = false
+        trackingSince ||= now
+        if (now - trackingSince > 1400) {
+          const { position, orientation } = pose.transform
+          axis = new T.Vector3(1, 0, 0)
+            .applyQuaternion(
+              new T.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w),
+            )
+            .setY(0)
+            .normalize()
+          a = new T.Vector3(position.x + axis.z * 2.5, position.y - 1.45, position.z - axis.x * 2.5)
+          place = true
+        }
+      }
       cube.visible = mode === 'cube' && !!(pose && a && axis)
       const { step, count } = useLab.getState()
       if (axis && a) {
@@ -947,11 +1173,11 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         release()
         firing = false
       }
-      firing = (firing || held) && now >= nextShot
+      firing = (firing || held) && (mode === 'drone' || now >= nextShot)
       if (view && hold.visible) {
         const step = (dt * 1000) / (spec.ads + (brake ? 35 : 0))
         ads = T.MathUtils.clamp(ads + (aiming && !waves.reload ? step : -step), 0, 1)
-        kick *= Math.exp(-dt * 13)
+        kick *= Math.exp(-dt * spec.recovery)
         hold.position.copy(view.transform.position as unknown as T.Vector3)
         const q = view.transform.orientation
         hold.quaternion.set(q.x, q.y, q.z, q.w)
@@ -989,7 +1215,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         viewGun.position.y += 0.15 * dip
         viewGun.position.z -= 0.134 * dip
         viewGun.rotation.set(
-          kick * 0.075 + 0.15 * dip,
+          kick * 0.075 * (1 - ads * 0.52) + 0.15 * dip,
           (1 - ads) * 0.16 + dip * 0.48,
           (1 - ads) * -0.06 - 1.12 * dip,
         )
@@ -1014,6 +1240,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         } catch {
           depth = undefined
         }
+        depthMask.update(depth)
+        wallMask.update(surfaces)
+        if (gear) gear.edge = depth ? 0.01 : 0.3
         if (
           lastFrame &&
           now - lastFrame < 200 &&
@@ -1022,6 +1251,12 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           safeAfter = now + 1200
         lastPosition.copy(origin)
         lastFrame = now
+        if (!depth && mode === 'drone' && hit && now - scanTime > 100) {
+          scanTime = now
+          surfaces.trim(now)
+          const point = worldPoint.setFromMatrixPosition(inverse.fromArray(hit.transform.matrix))
+          if (point.y > a.y + 0.15 && point.distanceTo(origin) > 0.25) surfaces.observe(point, now)
+        }
         if (depth && now - scanTime > 120) {
           scanTime = now
           surfaces.trim(now)
@@ -1114,19 +1349,40 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           const distance = origin.distanceTo(pos),
             forward = tmp.copy(pos).sub(origin).dot(look)
           const inView = forward > 0 && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1
-          const surface = inView ? depthAt(depth, 0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y) : 0
-          drone.g.visible =
-            waves.hp > 0 &&
-            active &&
-            inView &&
-            (!surface || forward < surface + 0.07) &&
-            !surfaces.blocked(origin, pos, now)
+          const blocked = (point: T.Vector3) => {
+            if (surfaces.wallTrace(origin, point) < Infinity) return true
+            if (!depth) return surfaces.blocked(origin, point, now)
+            const z = tmp.copy(point).sub(origin).dot(look)
+            if (z <= 0) return false
+            const screen = tmp.copy(point).applyMatrix4(proj)
+            const u = 0.5 + 0.5 * screen.x,
+              v = 0.5 - 0.5 * screen.y
+            let covered = 0,
+              known = 0
+            for (const [x, y] of [
+              [0, 0],
+              [-0.012, 0],
+              [0.012, 0],
+              [0, -0.018],
+              [0, 0.018],
+            ]) {
+              const d = depthAt(depth, u + x, v + y)
+              if (!d) continue
+              known++
+              if (z > d * 1.03 + 0.04 && ++covered >= 2) return true
+            }
+            // Live depth is sharper at an edge than remembered 10 cm cells.
+            return known < 3 && surfaces.blocked(origin, point, now)
+          }
+          const share = inView
+            ? exposure(origin, pos, enemy.radius, (p) => blocked(worldPoint.copy(p)))
+            : 0
+          drone.g.visible = waves.hp > 0 && active && share >= (depth ? 0.01 : 0.3)
+          const spottedYou = drone.g.visible && !blocked(pos)
           const before = waves.hp,
             attack = waves.attack
-          gear?.update(waves, dt, a, axis, origin, look, proj, pos, firing, (p) =>
-            surfaces.blocked(origin, p, now),
-          )
-          waves.tick(dt, drone.g.visible)
+          gear?.update(waves, dt, a, axis, origin, look, proj, pos, firing, blocked)
+          gear?.tick(waves, dt, spottedYou, pos, origin)
           el('meters').hidden = false
           if (before > waves.hp) {
             sfx.zap(0)
@@ -1153,13 +1409,14 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                 drone.g.visible,
                 ads,
                 kick,
+                blocked,
               )
             : null
           if (hit != null) {
             reportShot(spec.model, mode === 'drone')
-            kick = spec.kick * (brake ? 0.8 : 1)
+            kick = Math.min(kick * 0.78 + spec.kick, 3) * (brake ? 0.8 : 1)
             elapsed = 0
-            nextShot = now + 60000 / spec.rpm
+            nextShot = (held && now - nextShot <= 24 ? nextShot : now) + 60000 / spec.rpm
             if (hit) {
               patrol.impact(origin, look, enemy.radius)
               sfx.hit()
@@ -1172,21 +1429,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           meters(waves.hp, waves.ammo, spec.mag, waves.reload)
           if (!waves.hp) hold.visible = false
           report = waves.hp
-            ? (spotted && now - lastSeen < 1600 ? spotted + ' · ' : '') +
-              'Wave ' +
-              waves.wave +
-              ' · ' +
-              (waves.reload ? 'Reloading' : waves.reserve + ' spare') +
-              ' · ' +
-              waves.enemy.name +
-              ' ' +
-              distance.toFixed(1) +
-              ' m' +
-              (depth ? ' · Depth' : ' · No depth') +
-              ' · ' +
-              waves.score +
-              ' pts' +
-              (drone.g.visible && waves.attack < enemy.charge ? ' · Incoming!' : '')
+            ? 'Wave ' + waves.wave + (waves.reload ? ' · Reloading' : '')
             : 'Run over · ' + waves.score + ' pts'
         }
         if (vision && !unsafe && now >= safeAfter) {
@@ -1197,7 +1440,11 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             : -1
           const other = m?.players[index]
           if (now - lastPose >= 50) {
-            act({ type: 'pose', p: dot(tmp.copy(origin).sub(a)), dir: dot(look) })
+            act({
+              type: 'pose',
+              p: dot(tmp.copy(origin).sub(a)),
+              dir: dot(look),
+            })
             lastPose = now
           }
           const enemy = other?.pose
@@ -1226,7 +1473,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
               surfaces.blocked(origin, tmp, now)
             supply.style.left = 50 + ndc.x * 50 + '%'
             supply.style.top = 50 - ndc.y * 50 + '%'
-            supply.textContent = '▥ ' + me.spare + ' spare'
+            supply.textContent = me.spare + ' spare'
             collecting =
               !supply.hidden && Math.hypot((ndc.x * innerWidth) / innerHeight, ndc.y) < 0.12
                 ? collecting + dt
@@ -1277,10 +1524,17 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             m.now >= me.cool
           ) {
             reportShot(spec.model, mode === 'drone')
-            kick = spec.kick * (brake ? 0.8 : 1)
+            kick = Math.min(kick * 0.78 + spec.kick, 3) * (brake ? 0.8 : 1)
             elapsed = 0
-            nextShot = now + 60000 / spec.rpm
-            act({ type: 'fire', zone: 'miss', depth: 0, x: 0.5, y: 0.5, age: 0 })
+            nextShot = (held && now - nextShot <= 24 ? nextShot : now) + 60000 / spec.rpm
+            act({
+              type: 'fire',
+              zone: 'miss',
+              depth: 0,
+              x: 0.5,
+              y: 0.5,
+              age: 0,
+            })
           }
           const live = active && enemy && m.now - enemy.at < 250
           report = !m
@@ -1300,15 +1554,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                       ? 'Eliminated · waiting for next round'
                       : m.phase === 'break'
                         ? 'Round complete'
-                        : 'Scan for a clear opponent · ' + me.hp + ' HP'
-                  : me.hp +
-                    ' HP · ' +
-                    me.ammo +
-                    ' rounds · ' +
-                    me.wins +
-                    '–' +
-                    other!.wins +
-                    (damage ? ' · +' + damage : '')
+                        : ''
+                  : ''
           if (live && view) {
             const [x, y, z] = enemy.p
             tmp.copy(a).addScaledVector(axis, x).addScaledVector(perp, z)
@@ -1338,7 +1585,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
               act({
                 type: 'fire',
                 targetIndex,
-                shirt: other?.shirt,
+
                 x: 0.5,
                 y: 0.5,
                 zone: gate.valid(generation, now, clock, surface, dist) ? zone : 'miss',
@@ -1355,7 +1602,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                   now,
                   ndc,
                   dist,
-                  other?.shirt,
+                  targetIndex,
                   fire ? submit : undefined,
                 )
               } catch {
@@ -1365,51 +1612,29 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             }
             if (fire) {
               reportShot(spec.model)
-              kick = spec.kick * (brake ? 0.8 : 1)
+              kick = Math.min(kick * 0.78 + spec.kick, 3) * (brake ? 0.8 : 1)
               elapsed = 0
-              nextShot = now + 60000 / spec.rpm
+              nextShot = (held && now - nextShot <= 24 ? nextShot : now) + 60000 / spec.rpm
               if (!queued) submit('miss')
             }
-            report +=
-              ' · ' +
-              (!cameraFor(view)
-                ? 'Camera unavailable'
-                : !depth
-                  ? 'Depth unavailable'
-                  : vision.status)
           }
         }
       }
       firing = false
-      frames++
-      if (now - previous > 500) {
-        fps = Math.round((frames * 1000) / (now - previous))
-        frames = 0
-        previous = now
-        const camera = pose?.views[0] as (XRView & { camera?: unknown }) | undefined
-        hint.textContent =
-          (!pose
-            ? 'Tracking lost'
-            : vision && !vision.ready
-              ? vision.status
-              : axis
-                ? mode === 'cube'
-                  ? step * 10 + ' cm · ' + count + ' linked'
-                  : report
-                : !ready
-                  ? 'Scan a clear floor slowly'
-                  : a
-                    ? 'B ≥ 40 cm away, same height'
-                    : mode === 'drone'
-                      ? 'Hold over the floor for 3s or tap Place drone'
-                      : 'Aim ring at A') +
-          (axis ? (anchor ? ' · Anchor' : ' · Local') : '') +
-          ' · ' +
-          fps +
-          ' FPS' +
-          (mode === 'room' ? ' · camera ' + (camera?.camera ? 'available' : 'unavailable') : '') +
-          ' '
-      }
+      const message = !pose
+        ? 'Tracking paused'
+        : vision && !vision.ready
+          ? vision.status
+          : axis
+            ? report
+            : mode === 'drone'
+              ? 'Scanning room · pan slowly'
+              : !ready
+                ? 'Scan a clear floor slowly'
+                : a
+                  ? 'B ≥ 40 cm away, same height'
+                  : 'Aim ring at A'
+      if (hint.textContent !== message) hint.textContent = message
       renderer.render(scene, cam)
     })
   } catch (err) {

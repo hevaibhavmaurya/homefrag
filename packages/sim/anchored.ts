@@ -18,6 +18,7 @@ export class AnchoredWaves {
   elapsed = 0
   reserve: number
   dry = 0
+  private hidden = 0
   constructor(weapon: number, limited = false) {
     this.gun = GUNS[weapon]
     this.ammo = this.gun.mag
@@ -48,7 +49,7 @@ export class AnchoredWaves {
         this.load()
       }
     } else this.dry = 0
-    this.cooldown = Math.max(0, this.cooldown - dt)
+    this.cooldown = this.cooldown > 1e-6 ? Math.max(-1 / 30, this.cooldown - dt) : 0
     if (this.reload) {
       this.reload = Math.max(0, this.reload - dt)
       if (!this.reload) {
@@ -74,19 +75,28 @@ export class AnchoredWaves {
         this.health = this.enemy.health
         this.attack = this.enemy.fireEvery[1]
       }
-    } else if (visible) {
+    } else if (!visible) this.hidden += dt
+    else {
+      // Leaning out costs the drone a fresh aim. Sensor flicker does not.
+      if (this.hidden > 0.4) this.attack = Math.max(this.attack, this.enemy.charge + 0.25)
+      this.hidden = 0
       this.attack -= dt
       if (this.attack <= 0) {
-        this.hp = Math.max(0, this.hp - this.enemy.damage)
         this.attack = this.enemy.fireEvery[0]
+        return this.enemy
       }
     }
   }
   shoot(hit: boolean) {
-    if (!this.hp || !this.ammo || (this.reload && this.gun.model !== 'haymaker') || this.cooldown)
+    if (
+      !this.hp ||
+      !this.ammo ||
+      (this.reload && this.gun.model !== 'haymaker') ||
+      this.cooldown > 1e-6
+    )
       return false
     this.reload = 0
-    this.cooldown = 60 / this.gun.rpm
+    this.cooldown = 60 / this.gun.rpm + (this.gun.auto ? Math.min(0, this.cooldown) : 0)
     this.ammo--
     if (hit) this.damage(this.gun.damage * this.gun.pellets)
     return true

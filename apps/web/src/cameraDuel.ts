@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Shirt } from '../../../packages/tracking/shirt.ts'
+import { difference, matchOutfit, type Outfit } from '../../../packages/tracking/outfit.ts'
 import { side } from '../../../packages/sim/duel.ts'
 import { cameraZone } from '../../../packages/tracking/identity.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
@@ -18,7 +18,7 @@ type Snapshot = Pick<Duel, 'format' | 'players' | 'phase' | 'round' | 'winner' |
 const el = (id: string) => document.getElementById(id)!
 export function cameraDuel(
   weapon: number,
-  shirt: Shirt,
+
   state: () => Snapshot | null,
   send: (event: Action) => void,
   exit: (reason: string) => void,
@@ -50,6 +50,14 @@ export function cameraDuel(
   ])
     el(id).hidden = true
   hint.textContent = 'Allow camera access · Loading player detection…'
+  const roster = document.createElement('div')
+  roster.id = 'scanRoster'
+  overlay.append(roster)
+  const refs = new Map<number, Outfit>()
+  let stable: Outfit | null = null,
+    lastSample: Outfit | null = null,
+    run = 0,
+    scanNote = ''
   let stream: MediaStream | undefined,
     renderer: T.WebGLRenderer | undefined,
     worker: Worker | undefined
@@ -60,7 +68,7 @@ export function cameraDuel(
     frame = 0
   const timeout = window.setTimeout(
     () => end('Camera or detection timed out. Retry or choose Target duel.'),
-    45000,
+    90000,
   )
   function end(reason = '') {
     if (ended) return
@@ -71,10 +79,13 @@ export function cameraDuel(
     stream?.getTracks().forEach((t) => t.stop())
     video.srcObject = null
     video.remove()
+    roster.remove()
+    refs.clear()
     renderer?.domElement.remove()
     renderer?.dispose()
     renderer?.forceContextLoss()
     fire.onpointerdown =
+      fire.onpointerup =
       fire.onlostpointercapture =
       fire.onpointercancel =
       aim.onpointerdown =
@@ -88,7 +99,9 @@ export function cameraDuel(
     aim.hidden = reload.hidden = el('meters').hidden = overlay.hidden = true
     el('roomResult').hidden = true
     el('reticle').style.borderColor = ''
-    if (submitted && state()?.players[state()!.i]?.ready === 'camera') send({ type: 'leave' })
+    const match = state()
+    if (submitted && match && (match.players[match.i]?.ready === 'camera' || !started))
+      send({ type: 'leave' })
     exit(reason)
   }
   el('exit').onclick = () => end()
@@ -141,7 +154,9 @@ export function cameraDuel(
       pending = false,
       last = -Infinity,
       seen = 0
-    worker = new Worker(new URL('./pose.worker.ts', import.meta.url), { type: 'module' })
+    worker = new Worker(new URL('./pose.worker.ts', import.meta.url), {
+      type: 'module',
+    })
     worker.onerror = () => end('Player detection failed. Try Target duel.')
     worker.onmessage = ({ data }) => {
       if (data.error) return end('Player detection unavailable. Try Target duel.')
@@ -151,15 +166,27 @@ export function cameraDuel(
       }
       pending = false
       const m = state()
-      const index =
-        m && data.shirts?.[0] ? m.players.findIndex((p) => p.shirt === data.shirts[0]) : -1
+      if (!m) return
+      const targets: { zone: Zone; look: Outfit }[] = []
+      for (const [i, pose] of data.poses.entries()) {
+        const part = cameraZone([pose], sample.width / sample.height)
+        if (part !== 'miss') targets.push({ zone: part, look: data.outfits[i] })
+      }
+      const current = targets.length === 1 ? targets[0] : undefined
+      const look = current?.look
+      seen = targets.length
+      const fresh = data.at - at < 450
+      run = look && lastSample && fresh && difference(lastSample, look) < 35 ? run + 1 : 1
+      stable = look && run >= 3 ? look : null
+      lastSample = look || null
+      if (started && stable && !refs.size && m.format === 'duel') refs.set(1 - m.i, stable)
+      const index = look ? matchOutfit(refs, look) : -1
       const enemy =
-        m && index >= 0 && m.players[index].hp && side(m.format, index) !== side(m.format, m.i)
-      confirmed = enemy && index === candidate && data.at - at <= 350 ? index : -1
-      candidate = enemy && data.poses.length === 1 ? index : -1
+        index >= 0 && m.players[index].hp && side(m.format, index) !== side(m.format, m.i)
+      confirmed = enemy && fresh && candidate === index ? index : -1
+      candidate = enemy ? index : -1
       at = data.at
-      seen = data.poses.length
-      zone = confirmed < 0 ? 'miss' : cameraZone(data.poses, sample.width / sample.height)
+      zone = confirmed < 0 ? 'miss' : (current?.zone ?? 'miss')
     }
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
@@ -187,9 +214,9 @@ export function cameraDuel(
     fire.onpointerdown = (e) => {
       fire.setPointerCapture(e.pointerId)
       tap = true
-      held = gun.auto
+      held = gun.auto && !gun.single
     }
-    fire.onlostpointercapture = fire.onpointercancel = () => (held = false)
+    fire.onpointerup = fire.onlostpointercapture = fire.onpointercancel = () => (held = false)
     bindSights(aim, (on) => (ads = on))
     reload.onclick = () => send({ type: 'reload' })
     mark.onclick = () => send({ type: 'again' })
@@ -200,7 +227,6 @@ export function cameraDuel(
       if (!m || innerWidth <= innerHeight)
         return end(m ? 'Rotate to landscape and join again.' : 'Disconnected. Pair again.')
       const me = m.players[m.i],
-        other = m.players[confirmed] ?? m.players[m.i === 0 ? 1 : 0],
         won = side(m.format, m.winner) === side(m.format, m.i)
       if (
         m.players.some((p) => p.ready && p.ready !== 'camera') ||
@@ -239,20 +265,42 @@ export function cameraDuel(
       if (!submitted && !m.paused && Number.isFinite(at)) {
         clearTimeout(timeout)
         submitted = true
-        send({ type: 'ready', mode: 'camera', weapon, shirt })
+        send({ type: 'ready', mode: 'camera', weapon, automatic: true })
       }
       if (submitted && !m.paused && pending && now - last > 12000)
         return end('Detection stalled. Retry or choose Target duel.')
-      if (
-        submitted &&
-        m.phase === 'lobby' &&
-        !me.ready &&
-        m.players.some((p, i) => i !== m.i && p.shirt === shirt)
-      )
-        return end('That colour is taken. Choose another shirt.')
       if (m.phase !== 'lobby' && !started) {
         if (me.ready !== 'camera') return end('Choose the same mode on both phones.')
         started = true
+        m.players.forEach((_, i) => {
+          if (i === m.i) return
+          const chip = document.createElement('button')
+          chip.textContent = m.format === 'duel' ? 'Rescan' : 'P' + (i + 1)
+          chip.dataset.ally = String(side(m.format, i) === side(m.format, m.i))
+          chip.onclick = () => {
+            confirmed = candidate = -1
+            if (refs.has(i)) {
+              refs.delete(i)
+              chip.classList.remove('paired')
+              run = 0
+              stable = null
+              scanNote = ''
+              return
+            }
+            if (!stable || performance.now() - at > 300) {
+              scanNote = 'Centre one torso and hold still'
+              return
+            }
+            if ([...refs.values()].some((x) => difference(x, stable!) < 48)) {
+              scanNote = 'Similar outfits · include trousers'
+              return
+            }
+            refs.set(i, stable)
+            chip.classList.add('paired')
+            scanNote = ''
+          }
+          roster.append(chip)
+        })
         overlay.hidden = false
         enter()
       }
@@ -261,15 +309,17 @@ export function cameraDuel(
       const live = !m.paused && me.hp > 0 && m.phase === 'fight' && m.now >= m.start
       const age = Math.max(0, now - at),
         locked = age <= 300 && !!m.players[confirmed]?.hp && zone !== 'miss'
+      if (!seen) scanNote = ''
+      roster.hidden = !started || m.phase === 'over' || (m.format === 'duel' && !refs.size)
       const label =
-        age > 300
-          ? 'Scanning…'
-          : seen > 1
-            ? 'Multiple people · hold fire'
-            : locked
-              ? 'On target'
-              : 'Check shirt · centre rival'
-      hint.textContent = m.paused
+        m.format === 'duel'
+          ? refs.size
+            ? ''
+            : 'Centre your friend to scan'
+          : scanNote ||
+            (refs.size < m.players.length - 1 ? 'Centre a player and tap their number' : '')
+      hint.dataset.locked = String(locked)
+      const message = m.paused
         ? 'Reconnecting…'
         : !submitted
           ? 'Loading player detection…'
@@ -294,12 +344,8 @@ export function cameraDuel(
                   ? 'Eliminated · spectating'
                   : !live
                     ? 'Round ' + m.round + ' · ' + Math.ceil((m.start - m.now) / 1000)
-                    : (locked ? other.shirt + ' · ' + other.hp + ' HP' : 'Round ' + m.round) +
-                      ' · ' +
-                      me.score +
-                      ' pts' +
-                      '  ·  ' +
-                      label
+                    : label
+      if (hint.textContent !== message) hint.textContent = message
       mark.textContent = me.again ? 'Waiting…' : 'Play again'
       mark.hidden = m.phase !== 'over'
       fire.hidden = aim.hidden = reload.hidden = !live
@@ -317,7 +363,7 @@ export function cameraDuel(
               k +
               1 +
               '. ' +
-              (i === m.i ? 'You' : p.shirt) +
+              (i === m.i ? 'You' : 'P' + (i + 1)) +
               '  ' +
               p.score +
               ' pts · ' +
@@ -336,23 +382,23 @@ export function cameraDuel(
         live &&
         (held || tap) &&
         now >= next &&
-        m.now >= me.cool &&
+        (held || m.now >= me.cool) &&
         me.ammo &&
         (!me.reload || gun.model === 'haymaker')
       ) {
         send({
           type: 'fire',
           targetIndex: locked ? confirmed : undefined,
-          shirt: locked ? other.shirt : undefined,
+
           zone: locked ? zone : 'miss',
           age: Math.min(10000, age),
           x: 0.5,
           y: 0.5,
           depth: 0,
         })
-        next = now + 60000 / gun.rpm
+        next = (held && now - next <= 24 ? next : now) + 60000 / gun.rpm
         elapsed = 0
-        kick = gun.kick * (gun.device.visible ? 0.8 : 1)
+        kick = Math.min(kick * 0.78 + gun.kick, 3) * (gun.device.visible ? 0.8 : 1)
         reportShot(gun.model, true)
       }
       tap = false
@@ -362,7 +408,7 @@ export function cameraDuel(
       rig.ammo = me.ammo
       flash.intensity = !reduced && elapsed < 0.04 ? 0.16 : 0
       elapsed += dt
-      kick *= Math.exp(-13 * dt)
+      if (elapsed > dt) kick *= Math.exp(-gun.recovery * dt)
       const fraction = loading
         ? T.MathUtils.clamp(1 - (me.reload - m.now) / (1000 * reloadSeconds(gun)), 0, 1)
         : 0
@@ -374,7 +420,7 @@ export function cameraDuel(
         (pistol ? -0.345 : -0.42) + kick * 0.025 - lift * 0.134,
       )
       model.rotation.set(
-        kick * 0.075 + lift * 0.15,
+        kick * 0.075 * (1 - zoom * 0.52) + lift * 0.15,
         0.16 * (1 - zoom) + lift * 0.48,
         -0.06 * (1 - zoom) - 1.12 * lift,
       )

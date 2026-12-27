@@ -1,3 +1,5 @@
+import { showThrow } from './kit.ts'
+import { throwable } from './throwables.ts'
 import * as T from 'three'
 import { MATCH, ORDNANCE } from '../../../packages/content/index.ts'
 import { Throw, blastDamage } from '../../../packages/sim/throw.ts'
@@ -27,10 +29,7 @@ export class Ordnance {
     new T.LineBasicMaterial({ color: 0xbaff57, transparent: true, opacity: 0.82 }),
   )
   private points = new T.BufferAttribute(new Float32Array(3 * 120), 3)
-  private ball = new T.Mesh(
-    new T.SphereGeometry(0.055, 14, 10),
-    new T.MeshStandardMaterial({ color: 0x4b5b45, roughness: 0.52 }),
-  )
+  private ball = new T.Group()
   private accumulator = 0
   private volume = (save.read().quality ?? 0) >= 3 ? smokeVolume() : null
   private cloud = new T.Group()
@@ -47,17 +46,16 @@ export class Ordnance {
   constructor(scene: T.Scene) {
     this.trajectory.geometry.setAttribute('position', this.points)
     this.trajectory.frustumCulled = false
-    const band = new T.Mesh(
-      new T.CylinderGeometry(0.056, 0.056, 0.014, 16),
-      new T.MeshBasicMaterial({ color: 0xffba57 }),
-    )
-    this.ball.add(band)
+    this.ball.add(throwable(0), throwable(1), throwable(2))
     for (let i = 0; i < 16; i++) this.cloud.add(new T.Sprite(this.mist))
     if (this.volume) scene.add(this.volume)
     scene.add(this.cloud, this.trajectory, this.ball, this.light)
     this.reset()
     cycle.onclick = () => {
-      if (!this.sim.steps && !this.aiming && !this.release) this.index = (this.index + 1) % 3
+      if (!this.sim.steps && !this.aiming && !this.release) {
+        this.index = (this.index + 1) % 3
+        showThrow(button, this.index, this.stock[this.index])
+      }
     }
     button.onpointerdown = (e) => {
       button.setPointerCapture(e.pointerId)
@@ -109,6 +107,7 @@ export class Ordnance {
     button.hidden = cycle.hidden = false
     cycle.disabled = !!sim.steps
     button.disabled = !!sim.steps || !this.stock[this.index]
+    if (button.dataset.kind !== kind) button.dataset.kind = kind
     const label = kind + ' ×' + this.stock[this.index]
     if (button.textContent !== label) button.textContent = label
     this.trajectory.visible = this.aiming
@@ -127,6 +126,7 @@ export class Ordnance {
     const thrown = this.release
     if (this.release) {
       this.release = false
+      this.ball.children.forEach((child, i) => (child.visible = i === this.index))
       sim.launch(eye, look, floor)
       this.stock[this.index]--
       this.accumulator = 0

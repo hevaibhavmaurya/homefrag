@@ -49,11 +49,21 @@ const server = createServer(async (req, res) => {
 })
 const io = new Server(server, { maxHttpBufferSize: 1024 })
 const matches = new Map<string, Duel>()
-type Seat = { id: string; token: string; player?: number; expiry?: NodeJS.Timeout; swap?: number }
+type Seat = {
+  id: string
+  token: string
+  player?: number
+  expiry?: NodeJS.Timeout
+  swap?: number
+}
 const seats = new Map<string, Seat[]>()
 const pauses = new Map<string, number>()
 function sync(code: string) {
-  io.to(code).emit('state', { code, count: seats.get(code)?.length || 0, step: rooms.get(code) })
+  io.to(code).emit('state', {
+    code,
+    count: seats.get(code)?.length || 0,
+    step: rooms.get(code),
+  })
 }
 function send(code: string, now: number) {
   const match = matches.get(code)
@@ -173,7 +183,10 @@ io.on('connection', (socket) => {
   })
   socket.on('pair', (input: unknown) => {
     const request = z
-      .object({ code: codeSchema, format: z.enum(['duel', 'ffa3', 'ffa4', 'teams4', 'teams6']) })
+      .object({
+        code: codeSchema,
+        format: z.enum(['duel', 'ffa3', 'ffa4', 'teams4', 'teams6']),
+      })
       .safeParse(input)
     const parsed = codeSchema.safeParse(request.success ? request.data.code : input)
     if (
@@ -207,7 +220,12 @@ io.on('connection', (socket) => {
   })
   socket.on('action', (input: unknown) => {
     const parsed = action.safeParse(input)
-    if (!code || !parsed.success || size(code) !== matches.get(code)?.players.length) return
+    if (
+      !code ||
+      !parsed.success ||
+      (parsed.data.type !== 'loadout' && size(code) !== matches.get(code)?.players.length)
+    )
+      return
     const event = parsed.data,
       match = matches.get(code)!,
       now = Date.now()
@@ -215,6 +233,10 @@ io.on('connection', (socket) => {
     const list = seats.get(code)!
     const i = list.findIndex((s) => s.id === socket.id)
     if (i < 0 || i >= match.players.length) return
+    if (event.type === 'loadout') {
+      if (match.phase !== 'lobby' || match.players[i].ready) return
+      match.players[i].weapon = event.weapon
+    }
     if (
       event.type === 'swap' &&
       match.format.startsWith('teams') &&
@@ -225,6 +247,7 @@ io.on('connection', (socket) => {
       if (!list[j] || j % 2 === i % 2) return
       list[i].swap = j
       if (list[j].swap === i) {
+        ;[match.players[i], match.players[j]] = [match.players[j], match.players[i]]
         ;[list[i], list[j]] = [list[j], list[i]]
         list.forEach((s) => delete s.swap)
       }
@@ -242,7 +265,7 @@ io.on('connection', (socket) => {
         match.cover.addWall({ x, y: 0, z }, { x: u, y: 0, z: v })
     }
     if (event.type === 'ready')
-      match.ready(i, event.mode, event.weapon, now, event.baseline, event.shirt)
+      match.ready(i, event.mode, event.weapon, now, event.baseline, event.shirt, event.automatic)
     if (event.type === 'lost') delete match.players[i].pose
     if (event.type === 'frag') match.frag(i, now)
     if (event.type === 'leave') matches.set(code, new Duel(matches.get(code)?.format))

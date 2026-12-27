@@ -13,6 +13,7 @@ export function armoury(game: Game) {
   if (chosen != null && GUNS[chosen]) game.gunIx = chosen
   game.guns.forEach((_, i) => {
     const k = kits[i]
+    game.guns[i].single = !!k?.single
     if (k) game.fit(i, k.brake, k.paint)
   })
   const root = el('armoury'),
@@ -38,6 +39,12 @@ export function armoury(game: Game) {
     objects.delete(GUNS[index].id)
     update()
   }
+  el('fireMode').onclick = () => {
+    if (!GUNS[index].auto) return
+    game.guns[index].single = kit().single = !kit().single
+    save.write({ kits })
+    update()
+  }
   el('brake').onclick = () => {
     kit().brake = !kit().brake
     change()
@@ -60,6 +67,18 @@ export function armoury(game: Game) {
   function update() {
     el('mods').hidden = air
     if (!air) {
+      const selector = el('fireMode') as HTMLButtonElement
+      const gun = GUNS[index]
+      selector.disabled = !gun.auto
+      selector.textContent = gun.auto
+        ? kit().single
+          ? 'Semi   /   Tap for auto'
+          : 'Auto   /   Tap for semi'
+        : gun.model === 'scope'
+          ? 'Bolt action'
+          : gun.model === 'haymaker'
+            ? 'Pump action'
+            : 'Semi-auto'
       el('brake').textContent = kit().brake ? 'Brake · −20% kick / +35 ms' : 'Fit muzzle brake'
       el('paint').textContent = finishes[kit().paint] + ' ›'
       const wallet = save.read(),
@@ -217,7 +236,18 @@ export function armoury(game: Game) {
         const spec = GUNS[index]
         el('type').textContent = '0' + (index + 1) + '   /   ' + spec.kind
         el('weaponName').textContent = spec.name
-        el('weaponInfo').textContent = spec.mag + ' RDS    /    ' + spec.rpm + ' RPM'
+        el('weaponInfo').textContent =
+          spec.mag +
+          ' RDS    /    ' +
+          (spec.auto
+            ? game.guns[index].single
+              ? 'SEMI'
+              : 'AUTO'
+            : spec.model === 'scope'
+              ? 'BOLT'
+              : spec.model === 'haymaker'
+                ? 'PUMP'
+                : 'SEMI')
         pivot.visible = true
         game.stage.visible = false
       }
@@ -230,9 +260,10 @@ export function armoury(game: Game) {
     game.setFov(36)
     const h = 2 * Math.tan(Math.PI / 10) * 2
     if (home) return true
-    pivot.position.set(0, h * 0.035, -2)
+    pivot.position.set(air ? 0 : -0.085 * h * game.camera.aspect, h * 0.028, -2)
     pivot.scale.setScalar(
-      Math.min((h * game.camera.aspect * 0.75) / extent, (h * 0.46) / height) * Number(zoom.value),
+      Math.min((h * game.camera.aspect * (air ? 0.75 : 0.56)) / extent, (h * 0.46) / height) *
+        Number(zoom.value),
     )
     spin.forEach((r, i) => (r.rotation.y += dt * (i % 2 ? 15 : -15)))
     return true
