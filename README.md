@@ -72,7 +72,7 @@ Run `python tests/camera.py` with Python Playwright and the server running local
 
 Both solo modes check for rotation before starting the camera. Gently turn the phone during setup, then aim by rotating or tilting. Tap the motion indicator to recenter. Aim opens the sights. Swipes and keyboard movement cannot steer the view. A rate-only sensor can drift. Pause to adjust the center mark, haptics or handedness.
 
-Serve over HTTPS and allow motion and camera access. Run `python tests/peek.py` to lean past a marked wall and fire. Run `python tests/sights.py` to check Aim and Fire with real touches, and `python tests/arexit.py` to leave solo AR safely. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
+Serve over HTTPS and allow motion and camera access. Run `python tests/peek.py` to lean past a marked wall and fire. Run `python tests/sights.py` to check Aim and Fire with real touches, and `python tests/arexit.py` to leave solo AR safely. Run `python tests/iphone.py` to check the sideways iPhone menus and the full-screen AR camera. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
 
 See the [reference review](docs/reference-review.md) for gameplay priorities and coverage.
 

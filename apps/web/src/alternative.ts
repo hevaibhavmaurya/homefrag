@@ -64,10 +64,19 @@ export async function alternative(
     mark = get('mark'),
     shift = get('shift')
   const canvas = document.createElement('canvas')
-  canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:4'
+  canvas.id = 'roomView'
   overlay.style.zIndex = '5'
   overlay.hidden = false
   overlay.before(canvas)
+  // The engine draws at the canvas's own size, 300 by 150 unless it is set here. It also writes
+  // that size back as a pixel style, which #roomView in field.css overrides.
+  const fit = () => {
+    const ratio = Math.min(devicePixelRatio || 1, 2)
+    canvas.width = Math.round(canvas.clientWidth * ratio)
+    canvas.height = Math.round(canvas.clientHeight * ratio)
+  }
+  fit()
+  window.addEventListener('resize', fit)
   const reload = get('reloadAR'),
     aim = get('aimAR')
   reload.hidden = aim.hidden = mode === 'cube'
@@ -115,6 +124,7 @@ export async function alternative(
       engine?.stop()
       engine?.clearCameraPipelineModules()
     } finally {
+      window.removeEventListener('resize', fit)
       canvas.remove()
       overlay.hidden = true
       exit(reason)

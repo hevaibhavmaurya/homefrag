@@ -8,6 +8,7 @@ import { cameraDuel } from './cameraDuel.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
 import { bindSights, meters, roomPause, hurt } from './controls.ts'
+import { viewHeight, viewWidth } from './sideways.ts'
 import { equipped, articulate } from './arsenal.ts'
 import { alternative } from './alternative.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
@@ -161,7 +162,7 @@ el('lab').onclick = async () => {
 }
 let stopCamera: (() => void) | undefined
 function prepareCamera() {
-  if (stopCamera || xrActive) return
+  if (stopCamera || xrActive || needsTurn()) return
   initAudio()
   update({ busy: true, error: '' })
   stopCamera = cameraDuel(
@@ -391,8 +392,13 @@ function Match({ state: m }: { state: State }) {
     </>
   )
 }
+function needsTurn() {
+  if (innerWidth > innerHeight) return false
+  window.dispatchEvent(new Event('needlandscape'))
+  return true
+}
 function launch(mode: 'cube' | 'drone' | 'room') {
-  if (innerHeight >= innerWidth) return
+  if (needsTurn()) return
   initAudio()
   el('roomResult').hidden = true
   el('overlay').dataset.mode = mode
@@ -412,7 +418,7 @@ function launch(mode: 'cube' | 'drone' | 'room') {
           el('start').hidden = false
           el('cameraError').textContent = error + ' · Retry or choose Stationary solo.'
         }
-        if (innerWidth > innerHeight && (mode !== 'drone' || useLab.getState().code))
+        if (viewWidth() > viewHeight() && (mode !== 'drone' || useLab.getState().code))
           panel.showModal()
         else socket.disconnect()
       },
@@ -1043,7 +1049,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     rotors(0, 0)
     overlay.hidden = true
     xrActive = false
-    if (innerWidth > innerHeight && (mode !== 'drone' || useLab.getState().code)) panel.showModal()
+    if (viewWidth() > viewHeight() && (mode !== 'drone' || useLab.getState().code))
+      panel.showModal()
     else socket.disconnect()
     renderer.setAnimationLoop(null)
     // Three.js and the browser still use this context while they close AR.

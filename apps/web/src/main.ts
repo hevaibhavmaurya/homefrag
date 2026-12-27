@@ -6,6 +6,9 @@ import field from './field.css?inline'
 const theme = document.createElement('style')
 theme.textContent = field
 document.body.append(theme)
+import { followRotation, sideways } from './sideways.ts'
+// First, so every other rotation listener sees the final layout.
+followRotation()
 import { armoury } from './viewer.ts'
 import { capabilities, FrameMonitor } from '../../../packages/device-check/index.ts'
 const monitor = new FrameMonitor()
@@ -236,7 +239,8 @@ function startRun(range: boolean) {
   motionUI()
 }
 async function begin(wantCamera: boolean, range = false) {
-  if (busy || portrait.matches) return
+  if (busy) return
+  if (portrait.matches) return askToTurn()
   busy = true
   body.classList.add('busy')
   initAudio()
@@ -526,7 +530,7 @@ video.addEventListener('playing', () => {
     }
 })
 function resumeRun() {
-  if (portrait.matches) return
+  if (portrait.matches) return askToTurn()
   if (usingCamera && aim.stale) {
     const note = document.querySelector('#liveBreak p')
     if (note) note.textContent = 'Move your phone gently to restore motion, then resume.'
@@ -777,21 +781,29 @@ const displayModel = armoury(game)
 const portrait = matchMedia('(orientation: portrait)')
 const rotate = $('rotatePhone') as HTMLDialogElement
 rotate.oncancel = (e) => e.preventDefault()
+$('rotateLater').onclick = () => rotate.close()
+// Menus work on an upright iPhone, but playing needs the phone itself turned.
+function askToTurn() {
+  if (sideways())
+    $('rotateHelp').textContent =
+      'Turn your phone sideways to play. If the screen stays upright, turn off Portrait Orientation Lock in Control Center.'
+  $('rotateLater').hidden = !sideways()
+  if (!rotate.open) rotate.showModal()
+}
+addEventListener('needlandscape', askToTurn)
 function checkRotation() {
   if (portrait.matches) {
     pause()
     rotors(0, 0)
     if (!$('overlay').hidden && $('overlay').dataset.mode !== 'camera') $('exit').click()
-    if (!rotate.open) rotate.showModal()
-  } else if (rotate.open) {
-    rotate.close()
-    game.resize()
-  }
+    if (!sideways() || !$('overlay').hidden) askToTurn()
+  } else if (rotate.open) rotate.close()
+  game.resize()
 }
 portrait.addEventListener('change', checkRotation)
 checkRotation()
 function tick(dt: number) {
-  if (portrait.matches) return
+  if (portrait.matches && !sideways()) return
   if (game.state === 'play' && game.drones.length) {
     const nearest = game.drones.reduce((a, b) => (a.dist < b.dist ? a : b))
     rotors(Math.min(0.18, 0.28 / Math.max(nearest.dist, 1)), game.panOf(nearest.pos))
@@ -832,7 +844,7 @@ function loop(now: number) {
   if (game.state === 'menu' && raw < 1 / 32) return
   prev = now
   if (
-    portrait.matches ||
+    (portrait.matches && !sideways()) ||
     document.hidden ||
     sessionOpen() ||
     body.classList.contains('options') ||

@@ -2,6 +2,8 @@
 
 Use the HTTPS root in landscape. Choose Solo and allow camera access in a clear, level indoor space. Stationary Waves and the standalone HTML build only respond to rotation.
 
+iOS cannot lock a web app to landscape. On an upright iPhone the menus are drawn sideways, so holding the phone sideways looks right even with Portrait Orientation Lock on. Solo and Multiplayer cameras need the lock off. Check that the camera fills the whole screen in both.
+
 1. Aim at a textured patch of floor two to three metres away. The scout spawns automatically. If no stable floor is found, the game estimates a floor 1.45 m below the initial camera position. The first unhit scout holds its position for four seconds. Move the phone sideways and check the drone against a fixed feature in the room. Turn away. The scout should leave the frame. Step back and it should look smaller. After the opening hold it patrols independently.
 2. Try Mark cover. Point at the floor under one end of a wall, tap the control, then aim along the base of that wall and tap Set other end. Check the green outline. Use the undo icon to remove a segment. You can add up to 16 segments per session. They are vertical barriers 2.4 m tall. Reset clears them. Without depth, the camera cannot infer unmarked walls.
 3. Try a partial reload and an empty reload. Tap Aim, lift your finger, then hold Fire. The sights stay up and no text is selected. Tap Aim again to lower them. Point at a magazine for about 0.4 seconds to collect it. Check the spare count, cue and nine-second respawn. Confirm there are no throw buttons in drone waves.

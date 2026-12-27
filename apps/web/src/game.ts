@@ -1,3 +1,4 @@
+import { viewHeight, viewWidth } from './sideways.ts'
 import { articulate } from './arsenal.ts'
 import { Grenades } from './grenades.ts'
 // The rules: drones, shooting, damage, waves and upgrades. No page code in here.
@@ -249,8 +250,8 @@ export class Game {
   }
 
   resize() {
-    const w = innerWidth,
-      h = innerHeight
+    const w = viewWidth(),
+      h = viewHeight()
     if (!w || !h) return
     this.renderer.setPixelRatio(this.quality)
     this.renderer.setSize(w, h, false)

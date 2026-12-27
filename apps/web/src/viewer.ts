@@ -1,3 +1,4 @@
+import { pointAcross, pointAlong } from './sideways.ts'
 import { available, season, buy, finishes, costs } from '../../../packages/sim/rewards.ts'
 import * as T from 'three'
 import { DRONES, GUNS } from '../../../packages/content/index.ts'
@@ -207,13 +208,13 @@ export function armoury(game: Game) {
   el('nextModel').onclick = () => cycle(1)
   pad.onpointerdown = (e) => {
     pad.setPointerCapture(e.pointerId)
-    first = e.clientX
+    first = pointAlong(e)
   }
   pad.onpointermove = (e) => {
     if (!pad.hasPointerCapture(e.pointerId)) return
-    pivot.rotation.y += (e.clientX - first) * 0.013
-    pivot.rotation.x = T.MathUtils.clamp(pivot.rotation.x + e.movementY * 0.009, -1.32, 1.32)
-    first = e.clientX
+    pivot.rotation.y += (pointAlong(e) - first) * 0.013
+    pivot.rotation.x = T.MathUtils.clamp(pivot.rotation.x + pointAcross(e) * 0.009, -1.32, 1.32)
+    first = pointAlong(e)
   }
   window.addEventListener('keydown', (e) => {
     if (root.hidden) return
