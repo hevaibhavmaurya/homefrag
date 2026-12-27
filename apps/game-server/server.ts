@@ -26,6 +26,11 @@ const types: Record<string, string> = {
 }
 const server = createServer(async (req, res) => {
   const path = new URL(req.url || '/', 'http://localhost').pathname
+  if (path === '/version') {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' })
+    res.end(process.env.HOMEFRAG_COMMIT || 'local')
+    return
+  }
   if (path === '/career') return career(req, res)
   const name = path === '/' ? 'index.html' : path.slice(1)
   const type = name === 'xr/LICENSE' ? 'text/plain' : types[extname(name)]
