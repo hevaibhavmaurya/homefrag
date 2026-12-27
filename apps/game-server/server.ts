@@ -3,7 +3,7 @@ import { Duel } from '../../packages/sim/duel.ts'
 import { action } from '../../packages/protocol/index.ts'
 import { createServer } from 'node:http'
 import { randomUUID, randomInt } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { Server } from 'socket.io'
 import { z } from 'zod'
@@ -34,15 +34,28 @@ const server = createServer(async (req, res) => {
     return
   }
   try {
-    const bytes = await readFile(
-      new URL(
-        name.startsWith('xr/')
-          ? '../web/node_modules/@8thwall/engine-binary/dist/' + name.slice(3)
-          : '../web/dist/' + name,
-        import.meta.url,
-      ),
+    const file = new URL(
+      name.startsWith('xr/')
+        ? '../web/node_modules/@8thwall/engine-binary/dist/' + name.slice(3)
+        : '../web/dist/' + name,
+      import.meta.url,
     )
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(bytes)
+    const { size, mtimeMs } = await stat(file)
+    const headers = {
+      'Content-Type': type,
+      ETag: `W/"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`,
+      // Built assets carry a hash in their name. The AR engine is a pinned, multi-megabyte package.
+      'Cache-Control': name.startsWith('assets/')
+        ? 'public, max-age=31536000, immutable'
+        : name.startsWith('xr/')
+          ? 'public, max-age=604800'
+          : 'no-cache',
+    }
+    if (req.headers['if-none-match'] === headers.ETag) {
+      res.writeHead(304, headers).end()
+      return
+    }
+    res.writeHead(200, headers).end(await readFile(file))
   } catch {
     res.writeHead(404).end()
   }
