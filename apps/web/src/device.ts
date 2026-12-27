@@ -4,7 +4,9 @@ import { Quaternion, Euler, Vector3, MathUtils } from 'three'
 // Convert the device frame to the rear-facing camera before screen rotation.
 const cameraBasis = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2)
 const VIEW = new Vector3(0, 0, 1)
-const screenTurn = () => screen.orientation?.angle ?? window.orientation ?? 0
+const screenTurn = () =>
+  (screen.orientation?.angle ?? window.orientation ?? 0) +
+  Number(globalThis.document?.body.dataset.turn || 0) * 90
 const rad = MathUtils.degToRad
 type PermissionAPI = { requestPermission?: () => Promise<string> }
 
@@ -31,11 +33,13 @@ export class Aim {
   private readyAt = 0
   private integrated = new Quaternion()
 
+  private angle = 0
   private sample(source: 'orientation' | 'rate') {
     this.sampledAt = performance.now()
     const angle = screenTurn()
     this.raw.multiply(this.t.setFromAxisAngle(VIEW, -rad(angle)))
-    const reset = !this.source
+    const reset = !this.source || angle !== this.angle
+    this.angle = angle
 
     this.seen = true
     this.source = source

@@ -6,7 +6,7 @@ SENSORS="""
 Object.defineProperty(navigator,'xr',{value:undefined})
 DeviceMotionEvent.requestPermission=DeviceOrientationEvent.requestPermission=async()=>'granted'
 setInterval(()=>{
-  dispatchEvent(new DeviceMotionEvent('devicemotion',{acceleration:{x:0,y:0,z:0},accelerationIncludingGravity:{x:9.8,y:0,z:0},rotationRate:{alpha:0,beta:0,gamma:0},interval:16}))
+  dispatchEvent(new DeviceMotionEvent('devicemotion',{acceleration:{x:0,y:0,z:0},accelerationIncludingGravity:{x:window.gravity??-9.8,y:0,z:0},rotationRate:{alpha:0,beta:0,gamma:0},interval:16}))
   dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:0,beta:0,gamma:-90}))
 },16)
 // The engine refuses desktop browsers. Everything else about it is real.
@@ -62,6 +62,15 @@ with sync_playwright() as pw:
     inside('.matchHall button')
     lobby=p.evaluate(LAYOUT,'.matchHall')
     p.screenshot(path=OUT+'/iphone-lobby.png')
+    p.evaluate('window.gravity=9.8')
+    p.wait_for_function("getComputedStyle(document.body).transform.startsWith('matrix(0, -1')",timeout=2500)
+    fills('#panel',UPRIGHT)
+    inside('.matchHall button')
+    p.evaluate('window.gravity=0')
+    p.wait_for_timeout(350)
+    assert p.evaluate("getComputedStyle(document.body).transform.startsWith('matrix(0, -1')")
+    p.evaluate('window.gravity=-9.8')
+    p.wait_for_function("getComputedStyle(document.body).transform.startsWith('matrix(0, 1')")
     p.get_by_label('Room code').fill('ABCD')
     p.locator('#panel').evaluate('d=>d.close()')
     p.tap('#options')
@@ -102,6 +111,25 @@ with sync_playwright() as pw:
     p.set_viewport_size(UPRIGHT)
     p.wait_for_function("document.querySelector('#overlay').hidden&&!document.querySelector('#roomView')")
     fills('body',UPRIGHT)
+    p.tap('#lab')
+    p.get_by_role("button",name="Host",exact=True).tap()
+    code=p.locator(".roomStrip button").inner_text()[-4:]
+    p.add_script_tag(path="apps/web/node_modules/socket.io-client/dist/socket.io.min.js")
+    p.evaluate("""code=>{
+      window.peer=io({forceNew:true})
+      peer.emit('pair',code)
+      peer.once('state',()=>peer.emit('action',{type:'ready',weapon:1,mode:'camera',automatic:true}))
+    }""",code)
+    p.tap('#cameraReady')
+    p.wait_for_selector('#shift:visible',timeout=75000)
+    for sign in [1,-1]:
+        p.evaluate('window.gravity='+str(-sign*9.8))
+        p.wait_for_function('document.body.dataset.turn==="'+str(sign)+'"')
+        fills('video:not(#video)',UPRIGHT)
+        fills('canvas[data-weapon]',UPRIGHT)
+        inside('#shift')
+        assert not p.is_visible('#rotatePhone')
+    p.tap('#exit')
     assert not errors,errors
     print('Sideways iPhone menus, turn prompt, real landscape and full-screen AR camera passed',flush=True)
     b.close()

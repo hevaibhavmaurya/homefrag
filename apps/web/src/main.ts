@@ -240,7 +240,6 @@ function startRun(range: boolean) {
 }
 async function begin(wantCamera: boolean, range = false) {
   if (busy) return
-  if (portrait.matches) return askToTurn()
   busy = true
   body.classList.add('busy')
   initAudio()
@@ -295,12 +294,6 @@ async function begin(wantCamera: boolean, range = false) {
     if (!wantCamera) {
       stopCamera(video)
       usingCamera = false
-    }
-    if (portrait.matches) {
-      aim.stop()
-      stopCamera(video)
-      usingCamera = false
-      return
     }
     startRun(range)
   } finally {
@@ -530,7 +523,6 @@ video.addEventListener('playing', () => {
     }
 })
 function resumeRun() {
-  if (portrait.matches) return askToTurn()
   if (usingCamera && aim.stale) {
     const note = document.querySelector('#liveBreak p')
     if (note) note.textContent = 'Move your phone gently to restore motion, then resume.'
@@ -598,7 +590,7 @@ guardTouches()
 holdBtn($('reload'), () => game.reload())
 
 addEventListener('keydown', (e) => {
-  if (portrait.matches || e.repeat || body.dataset.screen !== 'play') return
+  if (e.repeat || body.dataset.screen !== 'play') return
   const k = e.key.toLowerCase()
   if (game.range && k === 'g') ord.hold()
   if (game.range && k === 'q') $('cycle').click()
@@ -792,18 +784,13 @@ function askToTurn() {
 }
 addEventListener('needlandscape', askToTurn)
 function checkRotation() {
-  if (portrait.matches) {
-    pause()
-    rotors(0, 0)
-    if (!$('overlay').hidden && $('overlay').dataset.mode !== 'camera') $('exit').click()
-    if (!sideways() || !$('overlay').hidden) askToTurn()
-  } else if (rotate.open) rotate.close()
+  if (!portrait.matches && rotate.open) rotate.close()
+  aim.recentre()
   game.resize()
 }
 portrait.addEventListener('change', checkRotation)
 checkRotation()
 function tick(dt: number) {
-  if (portrait.matches && !sideways()) return
   if (game.state === 'play' && game.drones.length) {
     const nearest = game.drones.reduce((a, b) => (a.dist < b.dist ? a : b))
     rotors(Math.min(0.18, 0.28 / Math.max(nearest.dist, 1)), game.panOf(nearest.pos))
@@ -823,7 +810,12 @@ function tick(dt: number) {
       if (usingCamera) flickReload(dt)
       game.baseFov =
         usingCamera && video.videoWidth
-          ? cameraFov(video.videoWidth / video.videoHeight, game.camera.aspect)
+          ? cameraFov(
+              sideways()
+                ? video.videoHeight / video.videoWidth
+                : video.videoWidth / video.videoHeight,
+              game.camera.aspect,
+            )
           : PLAYER.fov
       accumulator = Math.min(accumulator + dt, 4 / 60)
       while (accumulator >= 1 / 60) {
@@ -844,7 +836,6 @@ function loop(now: number) {
   if (game.state === 'menu' && raw < 1 / 32) return
   prev = now
   if (
-    (portrait.matches && !sideways()) ||
     document.hidden ||
     sessionOpen() ||
     body.classList.contains('options') ||

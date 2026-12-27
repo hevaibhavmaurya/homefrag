@@ -9,7 +9,7 @@ import { cameraDuel } from './cameraDuel.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
 import { bindSights, meters, roomPause, hurt } from './controls.ts'
-import { viewHeight, viewWidth } from './sideways.ts'
+import { quarterTurn, viewHeight, viewWidth } from './sideways.ts'
 import { equipped, articulate } from './arsenal.ts'
 import { alternative } from './alternative.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
@@ -168,7 +168,7 @@ el('lab').onclick = async () => {
 }
 let stopCamera: (() => void) | undefined
 function prepareCamera() {
-  if (stopCamera || xrActive || needsTurn()) return
+  if (stopCamera || xrActive) return
   initAudio()
   update({ busy: true, error: '' })
   stopCamera = cameraDuel(
@@ -201,6 +201,12 @@ panel.onclose = () => {
   socket.disconnect()
   dropped('')
   update({ code: '', count: 0, step: 0, busy: false, error: '' })
+}
+function fieldPoint(field: HTMLElement, cx: number, cy: number) {
+  const box = field.getBoundingClientRect()
+  const x = T.MathUtils.clamp((cx - box.left) / box.width, 0, 1),
+    y = T.MathUtils.clamp((cy - box.top) / box.height, 0, 1)
+  return quarterTurn() > 0 ? { x: y, y: 1 - x } : quarterTurn() < 0 ? { x: 1 - y, y: x } : { x, y }
 }
 function RangeGun({ weapon }: { weapon: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -342,12 +348,8 @@ function Match({ state: m }: { state: State }) {
       <div
         className="field"
         onPointerDown={(e) => {
-          if (innerHeight >= innerWidth || !live || (e.isTrusted && !e.isPrimary)) return
-          const box = e.currentTarget.getBoundingClientRect()
-          pointer.current = {
-            x: (e.clientX - box.left) / box.width,
-            y: (e.clientY - box.top) / box.height,
-          }
+          if (!live || (e.isTrusted && !e.isPrimary)) return
+          pointer.current = fieldPoint(e.currentTarget, e.clientX, e.clientY)
           shoot()
           const gun = window.homefrag.game.guns[me.weapon]
           if (!gun.auto || gun.single) pointer.current = null
@@ -356,11 +358,7 @@ function Match({ state: m }: { state: State }) {
         }}
         onPointerMove={(e) => {
           if (!pointer.current || !e.isPrimary) return
-          const box = e.currentTarget.getBoundingClientRect()
-          pointer.current = {
-            x: T.MathUtils.clamp((e.clientX - box.left) / box.width, 0, 1),
-            y: T.MathUtils.clamp((e.clientY - box.top) / box.height, 0, 1),
-          }
+          pointer.current = fieldPoint(e.currentTarget, e.clientX, e.clientY)
         }}
         onPointerUp={() => {
           pointer.current = null
@@ -404,7 +402,7 @@ function needsTurn() {
   return true
 }
 function launch(mode: 'cube' | 'drone' | 'room') {
-  if (needsTurn()) return
+  if (!useLab.getState().ar && needsTurn()) return
   initAudio()
   el('roomResult').hidden = true
   el('overlay').dataset.mode = mode
@@ -1126,10 +1124,6 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       if (!frame) return
       if (paused()) {
         previousFrame = now
-        return
-      }
-      if (innerHeight >= innerWidth) {
-        leave()
         return
       }
       if (place) {

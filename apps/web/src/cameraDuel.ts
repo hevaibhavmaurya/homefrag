@@ -1,3 +1,4 @@
+import { quarterTurn, viewWidth, viewHeight } from './sideways.ts'
 import { warmDetection, detectionReady, releaseDetection } from './detection.ts'
 import * as T from 'three'
 import { difference, matchOutfit, type Outfit } from '../../../packages/tracking/outfit.ts'
@@ -121,7 +122,7 @@ export function cameraDuel(
       magazine: model.getObjectByName('magazine')!,
     }
     const scene = new T.Scene(),
-      cam = new T.PerspectiveCamera(48, innerWidth / innerHeight, 0.01, 10)
+      cam = new T.PerspectiveCamera(48, viewWidth() / viewHeight(), 0.01, 10)
     const light = new T.DirectionalLight(0xfff3da, 2.7)
     light.position.set(-1, 3, 2)
     scene.add(model, light, new T.HemisphereLight(0xfffaff, 0xb6cada, 2.4))
@@ -137,7 +138,7 @@ export function cameraDuel(
     let sampleStart = 0,
       frames = 0
     renderer.setPixelRatio(ratio)
-    renderer.setSize(innerWidth, innerHeight)
+    renderer.setSize(viewWidth(), viewHeight())
     overlay.before(renderer.domElement)
     const rim = new T.DirectionalLight(0xc9dfff, 2.2)
     rim.position.set(2, 1, -3)
@@ -268,20 +269,17 @@ export function cameraDuel(
       if (!field.blocking()) send({ type: 'reload' })
     }
     let lastPanelState: Snapshot | null = null
-    let rotated = false,
+    let rotation = quarterTurn(),
       lastVideo = -1
     function tick(now: number) {
       if (ended) return
       const m = state()
       if (!m) return end('Disconnected. Pair again.')
-      if (innerWidth <= innerHeight) {
-        if (!rotated) stopInput()
-        rotated = true
-        frame = requestAnimationFrame(tick)
-        return
-      }
-      if (rotated) {
-        rotated = false
+      if (rotation !== quarterTurn()) {
+        rotation = quarterTurn()
+        stopInput()
+        lastVideo = -1
+        zone = 'miss'
         candidate = confirmed = -1
         field.recentre()
         prev = now
@@ -301,10 +299,10 @@ export function cameraDuel(
       if (covered && !lastPanelState) video.pause()
       if (!covered && lastPanelState) void video.play().catch(() => {})
       lastPanelState = covered ? m : null
-      if (cam.aspect !== innerWidth / innerHeight) {
-        cam.aspect = innerWidth / innerHeight
+      if (cam.aspect !== viewWidth() / viewHeight()) {
+        cam.aspect = viewWidth() / viewHeight()
         cam.updateProjectionMatrix()
-        renderer!.setSize(innerWidth, innerHeight)
+        renderer!.setSize(viewWidth(), viewHeight())
       }
       if (
         !covered &&
@@ -318,18 +316,24 @@ export function cameraDuel(
         lastVideo = video.currentTime
         const w = 384,
           h = Math.round(w / cam.aspect),
-          scale = Math.max(w / video.videoWidth, h / video.videoHeight)
+          dw = rotation ? h : w,
+          dh = rotation ? w : h,
+          scale = Math.max(dw / video.videoWidth, dh / video.videoHeight)
         if (sample.width !== w || sample.height !== h) {
           sample.width = w
           sample.height = h
         }
+        ctx.save()
+        ctx.translate(w / 2, h / 2)
+        ctx.rotate((-rotation * Math.PI) / 2)
         ctx.drawImage(
           video,
-          (w - video.videoWidth * scale) / 2,
-          (h - video.videoHeight * scale) / 2,
+          (-video.videoWidth * scale) / 2,
+          (-video.videoHeight * scale) / 2,
           video.videoWidth * scale,
           video.videoHeight * scale,
         )
+        ctx.restore()
         const pixels = ctx.getImageData(0, 0, w, h).data
         let luma = 0
         for (let i = 0; i < pixels.length; i += 256) luma += pixels[i + 1]
