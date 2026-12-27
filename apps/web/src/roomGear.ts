@@ -13,7 +13,6 @@ const undo = document.getElementById('undoAR')!
 const guide = document.getElementById('guideAR')!
 const bearing = document.getElementById('bearing')!
 import { Brass } from './brass.ts'
-import { Ordnance } from './ordnance.ts'
 import { makeDrone } from './models.ts'
 import { DRONES } from '../../../packages/content/index.ts'
 import { Patrol } from './flight.ts'
@@ -100,7 +99,6 @@ export class RoomGear {
   private brass: Brass
   private walking = 0
   private bob = 0
-  private ord: Ordnance
   private patrol: Patrol
   private screen = new T.Vector3()
   private hold = 0
@@ -113,7 +111,6 @@ export class RoomGear {
   private finished = false
   private muzzle = new T.Vector3()
   private aimEnd = new T.Vector3()
-  private kickTime = 0
   private previous = new T.Quaternion()
   private delta = new T.Quaternion()
   private lag = new T.Vector2()
@@ -143,8 +140,6 @@ export class RoomGear {
     gun.rotation.x += this.lag.x * weight
     gun.rotation.y += this.lag.y * weight
     gun.rotation.z += this.lag.y * weight * 0.45
-    gun.position.y -= 0.1 * Math.sin(Math.PI * this.kickTime)
-    this.kickTime = Math.max(0, this.kickTime - dt * 2.6)
   }
   private ray = new T.Ray()
   private up = new T.Vector3()
@@ -378,7 +373,6 @@ export class RoomGear {
     }
     scene.add(this.wing.g)
     this.brass = new Brass(scene)
-    this.ord = new Ordnance(scene)
     this.patrol = patrol
     this.map = map
     this.outline.geometry.setAttribute('position', this.points)
@@ -431,7 +425,6 @@ export class RoomGear {
     this.wing.g.visible = false
     undo.hidden = wall.hidden = guide.hidden = bearing.hidden = true
     this.outline.visible = false
-    this.ord.hide()
     this.hold = 0
     marker.hidden = notice.hidden = true
     this.mag.visible = false
@@ -447,10 +440,9 @@ export class RoomGear {
     this.lastKills = 0
     this.wingWave = this.wingHp = 0
     this.brass.clear()
-    this.ord.reset()
     this.first = true
     this.lag.set(0, 0)
-    this.shots = this.hits = this.kickTime = this.lastFlick = 0
+    this.shots = this.hits = this.lastFlick = 0
     this.finished = false
     document.getElementById('roomResult')!.hidden = true
     this.respawn = this.message = 0
@@ -630,28 +622,5 @@ export class RoomGear {
             : ''
     notice.hidden = !text
     if (text !== notice.textContent) notice.textContent = text
-    if (
-      this.ord.update(
-        w,
-        dt,
-        a.y,
-        eye,
-        look,
-        axis,
-        target,
-        this.map,
-        now,
-        this.fx,
-        this.patrol,
-        !!this.calm,
-        (p, kind) => {
-          if (!this.wingHp || this.map.blocked(p, scout.position, now)) return
-          const d = scout.position.distanceTo(p)
-          if (kind === 'Flash' && d < 3.5) this.wingAttack += 3
-          if (kind === 'Frag') this.hurtScout(w, Math.max(0, Math.round(300 * (1 - d / 2.5))))
-        },
-      )
-    )
-      this.kickTime = 1
   }
 }

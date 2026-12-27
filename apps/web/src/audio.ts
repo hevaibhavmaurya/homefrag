@@ -263,6 +263,11 @@ export const sfx = {
     noise(4300, 4, 0.1, 0.28, { type: 'bandpass' })
     tone('sine', 2700, 2100, 0.12, 0.08, { at: 0.045 })
   },
+  flyby(pan: number, distance: number) {
+    const volume = 0.22 / (1 + distance * 0.22)
+    noise(550, 0.8, 0.35, volume, { pan, to: 2700 })
+    noise(2100, 1, 0.2, volume * 0.52, { pan: -pan * 0.3, at: 0.23, to: 520 })
+  },
   toss() {
     noise(650, 0.65, 0.28, 0.38, { to: 2200 })
     noise(2400, 3, 0.09, 0.13, { at: 0.09, to: 700 })
@@ -339,4 +344,53 @@ export const sfx = {
       tone('triangle', f, f * 0.97, 0.35, 0.25, { at: i * 0.2 }),
     )
   },
+}
+
+// Schedule just one beat ahead, so closing the lobby leaves no looping sources.
+let beat = 0,
+  timer = 0
+export function lobbyMusic(play: boolean) {
+  clearInterval(timer)
+  if (!play || !ctx) return
+  const step = () => {
+    if (muted || document.hidden || ctx.state !== 'running') return
+    const root = [73.42, 58.27, 87.31, 65.41][Math.floor(beat / 8) % 4]
+    if (beat % 4 === 0) {
+      tone('sine', root, root, 0.92, 0.082)
+      tone('triangle', root * 2, root * 2, 0.68, 0.022)
+    }
+    if (beat % 2 === 0) tone('sine', 112, 43, 0.128, 0.09)
+    if (beat % 4 === 2) noise(2900, 0.6, 0.06, 0.024, { type: 'highpass' })
+    const note = root * [4, 6, 8, 9, 6, 4, 8, 6][beat % 8]
+    tone('sine', note, note, 0.28, 0.024, { pan: beat % 2 ? 0.35 : -0.35 })
+    beat++
+  }
+  step()
+  timer = window.setInterval(step, 354)
+}
+export function uiTap() {
+  if (muted) return
+  initAudio()
+  tone('sine', 820, 480, 0.054, 0.09)
+  noise(3800, 1, 0.035, 0.06)
+}
+export function detonate(kind: 'smoke' | 'frag', distance: number) {
+  const gain = 1 / (1 + 0.36 * distance)
+  if (kind === 'frag') {
+    sample('blast', 0.86, gain)
+    tone('sine', 140, 39, 0.48, 0.54 * gain)
+    noise(1800, 0.8, 0.44, 0.45 * gain, { to: 110 })
+    sample('blast', 1.12, gain * 0.19, 0.155, -0.48)
+  } else {
+    noise(2200, 0.6, 0.88, 0.24 * gain, { type: 'bandpass', to: 790 })
+    noise(1300, 0.68, 0.9, 0.16 * gain, { at: 0.63 })
+    tone('triangle', 260, 94, 0.095, 0.12 * gain)
+  }
+}
+
+export function distantShot(model: keyof typeof reports) {
+  if (muted || !ctx) return
+  const { clip, pitch, level } = reports[model]
+  sample(clip, pitch * 0.94, level * 0.36)
+  noise(990, 0.72, 0.16, 0.09, { to: 170 })
 }

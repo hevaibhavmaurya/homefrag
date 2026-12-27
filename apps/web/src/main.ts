@@ -575,8 +575,8 @@ holdBtn($('reload'), () => game.reload())
 addEventListener('keydown', (e) => {
   if (portrait.matches || e.repeat || body.dataset.screen !== 'play') return
   const k = e.key.toLowerCase()
-  if (k === 'g') ord.hold()
-  if (k === 'q') $('cycle').click()
+  if (game.range && k === 'g') ord.hold()
+  if (game.range && k === 'q') $('cycle').click()
   if (k === ' ') {
     e.preventDefault()
     game.press()
@@ -692,6 +692,7 @@ settings()
 function hud() {
   if ($('cycle').dataset.kind !== ORDNANCE[ord.index]) $('cycle').dataset.kind = ORDNANCE[ord.index]
   put('cycle', ORDNANCE[ord.index] + '  ›')
+  $('belt').hidden = !game.range
   put('throw', game.range ? 'Throw ∞' : 'Throw ' + ord.stock[ord.index])
 
   put('score', game.score.toLocaleString())
@@ -759,7 +760,7 @@ function checkRotation() {
   if (portrait.matches) {
     pause()
     rotors(0, 0)
-    if (!$('overlay').hidden) $('exit').click()
+    if (!$('overlay').hidden && $('overlay').dataset.mode !== 'camera') $('exit').click()
     if (!rotate.open) rotate.showModal()
   } else if (rotate.open) {
     rotate.close()
@@ -869,3 +870,20 @@ if (
     } else toast('Tap Share, then Add to Home Screen')
   }
 }
+
+import { uiTap, lobbyMusic } from './audio.ts'
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!(e.target instanceof Element)) return
+    const button = e.target.closest('button')
+    if (button && !button.disabled && !button.closest('#hud,#overlay')) uiTap()
+  },
+  true,
+)
+const panelMusic = () => lobbyMusic($('panel').open && !document.hidden)
+new MutationObserver(panelMusic).observe($('panel'), {
+  attributes: true,
+  attributeFilter: ['open'],
+})
+document.addEventListener('visibilitychange', panelMusic)

@@ -39,6 +39,27 @@ export const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pickup') }),
   z.object({ type: z.literal('lost') }),
   z.object({ type: z.literal('frag') }),
+  z.object({ type: z.literal('timeout'), active: z.boolean() }),
+  z.object({
+    type: z.literal('sightings'),
+    players: z
+      .array(
+        z.object({
+          seat: z.number().int().min(0).max(5),
+          x: z.number().min(-24).max(24),
+          z: z.number().min(0.5).max(12),
+        }),
+      )
+      .max(5),
+  }),
+  z.object({
+    type: z.literal('cast'),
+    kind: z.enum(['frag', 'smoke']),
+    target: z.number().int().min(-1).max(5),
+    range: z.number().min(0.5).max(12),
+    travel: z.number().min(1).max(7),
+    age: z.number().min(0).max(10000),
+  }),
   z.object({ type: z.literal('reload') }),
   z.object({ type: z.literal('leave') }),
   z.object({
