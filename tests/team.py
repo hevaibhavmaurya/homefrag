@@ -114,7 +114,8 @@ with sync_playwright() as pw:
     p.wait_for_function("haze()>150",timeout=5000)
     p.screenshot(path='/tmp/allySmoke.png')
     p.wait_for_function("haze()===0",timeout=11000)
-    assert not p.locator('#throwFeed span').count()
+    # The haze fades out just before the server drops the cast and its hidden label.
+    p.wait_for_function("!document.querySelector('#throwFeed span')",timeout=1000)
     print('Ally frag, distant rival smoke, close ally smoke and cleanup passed')
     assert not errors,errors
     print("2v2 pistol pixels and ammunition passed")
