@@ -23,7 +23,8 @@ with sync_playwright() as pw:
     page.add_init_script("Object.defineProperty(navigator,'xr',{value:undefined})")
     page.route("**/xr/xr.js", lambda r: r.fulfill(content_type="text/javascript", body=TRACKER))
     page.goto(os.getenv("HOMEFRAG_URL", "http://localhost:3000"))
-    page.tap("#roomPlay")
+    page.tap("#start")
+    page.tap("#tracked")
     page.wait_for_function("!!window.pipeline")
 
     def step():
@@ -36,6 +37,7 @@ with sync_playwright() as pw:
         if page.inner_text("#mark") == "Reset":
             break
     assert page.inner_text("#mark") == "Reset"
+    assert not page.is_visible("#mark")
     x = page.locator("#magLabel").bounding_box()["x"]
     page.wait_for_timeout(250)
     page.evaluate("mock.camera.position.x=.56;mock.camera.rotation.x=-.467")

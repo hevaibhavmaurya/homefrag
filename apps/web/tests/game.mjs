@@ -174,7 +174,10 @@ test('anchored waves respect cover, reload, fire rate, boss and defeat', () => {
     w.tick(1.3, false)
   }
   assert.equal(w.kind, 'overseer')
-  for (let i = 0; i < 20; i++) w.tick(6, true)
+  const fired = w.tick(6, true)
+  assert.equal(fired, w.enemy)
+  assert.equal(w.hp, 100)
+  w.hp = 0
   assert.equal(w.hp, 0)
   assert.ok(!w.shoot(true))
 })
@@ -418,4 +421,80 @@ test('room kills count lethal hits once for the three-kill magazine drop', () =>
     assert.equal(w.kills, i)
     w.tick(1.3, false)
   }
+})
+
+import { outfit, matchOutfit } from '../../../packages/tracking/outfit.ts'
+test('automatic outfit sampling separates similar tops and rejects ambiguous partial views', () => {
+  const pose = []
+  for (const [i, x, y] of [
+    [11, 0.37, 0.1],
+    [12, 0.63, 0.1],
+    [23, 0.39, 0.52],
+    [24, 0.61, 0.52],
+    [25, 0.4, 0.91],
+    [26, 0.6, 0.91],
+  ])
+    pose[i] = { x, y, visibility: 0.95 }
+  const pixels = new Uint8ClampedArray(40000)
+  for (let i = 0; i < 10000; i++)
+    pixels.set(i < 5200 ? [40, 60, 115, 255] : [180, 100, 55, 255], 4 * i)
+  const sample = outfit(pose, pixels, 100, 100)
+  assert.deepEqual(sample, { upper: [40, 60, 115], lower: [180, 100, 55] })
+  const refs = new Map([
+    [1, sample],
+    [2, { upper: [42, 59, 119], lower: [40, 90, 182] }],
+  ])
+  assert.equal(matchOutfit(refs, { upper: [53, 70, 124], lower: [176, 111, 66] }), 1)
+  assert.equal(matchOutfit(refs, { upper: [40, 60, 115] }), -1)
+  assert.equal(matchOutfit(refs, { upper: [210, 240, 200] }), -1)
+  assert.equal(outfit([], pixels, 100, 100), null)
+})
+test('automatic camera matches use target seats without a shirt selector', () => {
+  const match = new Duel('teams4')
+  for (let i = 0; i < 4; i++) match.ready(i, 'camera', 0, 0, undefined, undefined, true)
+  assert.equal(match.phase, 'fight')
+  assert.equal(match.fire(0, 2100, { ...hit, targetIndex: 2 }), 0)
+  assert.equal(match.fire(0, 2500, { ...hit, targetIndex: 3 }), 40)
+  assert.equal(match.players[3].hp, 460)
+  assert.equal(match.fire(0, 3000, { ...hit, targetIndex: 1, age: 450 }), 0)
+})
+
+test('held automatic fire stays on cadence at different display rates', () => {
+  for (const [index, rpm] of [
+    [1, 800],
+    [2, 600],
+    [3, 750],
+  ]) {
+    for (const hz of [30, 60, 120]) {
+      const w = new AnchoredWaves(index)
+      for (let i = 0; i <= hz; i++) {
+        w.tick(1 / hz, false)
+        w.shoot(false)
+      }
+      assert.equal(30 - w.ammo, 1 + Math.floor(rpm / 60), index + ' at ' + hz)
+    }
+  }
+})
+test('network jitter tolerance never compounds into an accelerated burst', () => {
+  const m = duel('range', 2)
+  const shot = { ...hit, x: 0, y: 0 }
+  for (let ms = 0; ms < 975; ms++) m.fire(0, m.start + ms, shot)
+  assert.equal(m.players[0].ammo, 20)
+  assert.equal(m.players[0].cool, m.start + 1000)
+})
+
+test('a rival leaning out is hittable only on the part that shows', () => {
+  const shoot = (wall, zone) => {
+    const m = duel('room', 0)
+    if (wall) m.cover.addWall(...wall)
+    m.players[0].pose = { at: 2000, p: [0, 1.4, 0], dir: [0, 0, -1] }
+    m.players[1].pose = { at: 2000, p: [0, 1.4, -3], dir: [0, 0, 1] }
+    return m.fire(0, 2000, { ...hit, zone })
+  }
+  const across = (height) => [{ x: -1, y: 0, z: -2.5 }, { x: 1, y: 0, z: -2.5 }, height]
+  // Behind a low sofa back the head shows and the chest does not.
+  assert.ok(shoot(across(1.42), 'head') > 0)
+  assert.equal(shoot(across(1.42), 'chest'), 0)
+  assert.equal(shoot(across(2.4), 'head'), 0)
+  assert.ok(shoot(null, 'chest') > 0)
 })

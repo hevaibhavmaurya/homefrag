@@ -10,6 +10,12 @@ with sync_playwright() as pw:
     p.goto('http://localhost:3000/?test=arena')
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true')
+    p.click('#browse')
+    p.click('#fireMode')
+    assert p.evaluate('homefrag.game.guns[3].single')
+    p.click('#fireMode')
+    assert not p.evaluate('homefrag.game.guns[3].single')
+    p.click('#selectGun')
     p.click('#range')
     p.wait_for_function("homefrag.game.state==='play'")
     p.evaluate("window.advance=(frames)=>{for(let i=0;i<frames;i++)homefrag.game.step(1/60);homefrag.tick(.016)};advance(220)")
@@ -35,6 +41,19 @@ with sync_playwright() as pw:
             assert p.evaluate('homefrag.game.gun.ammo===2 && !homefrag.game.reloading')
         p.evaluate('advance(190)')
         assert p.evaluate('!homefrag.game.reloading')
+    counts=p.evaluate("""()=>[0,1,2,3,4,5,2].map((i,j)=>{
+       const g=homefrag.game
+       g.switchGun(i,true)
+       g.gun.ammo=g.gun.mag
+       g.gun.single=j===6
+       g.cool=0
+       g.press()
+       for(let n=0;n<60;n++)g.gunStep(1/60)
+       g.release()
+       return g.gun.mag-g.gun.ammo
+    })""")
+    assert counts==[1,14,10,13,1,1,1],counts
+    print('Held trigger rounds by weapon and AKM semi',counts)
     assert not errors,errors
     print('Six weapon rigs, interrupted shotgun reload and hand poses passed')
     b.close()

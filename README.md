@@ -32,15 +32,15 @@ To create a self-contained solo game, run `pnpm --filter web solo` and open `app
 
 | Mode | Controls and rules |
 | --- | --- |
-| Room play | Use HTTPS. Mark a clear floor with Place drone. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Hold Aim while firing. Aim at the magazine marker briefly to collect it. Release Frag to throw. Grenades bounce on the floor and marked or sampled cover. |
+| Room play | Use HTTPS. Open Room play or Waves → Room waves. Tracking starts automatically. Aim toward a textured floor for best alignment. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Hold Aim while firing. Aim at the magazine marker briefly to collect it. Release Frag to throw. Grenades bounce on the floor and marked or sampled cover. |
 | Stationary waves | Rotational aiming with a camera background. This mode uses simulated boundaries. The camera image does not supply collision geometry. |
 | Camera range | Aim at a training drone over live video. Rotate or tilt your phone with motion access. Wait for the motion check before play. No incoming damage. |
-| Squads / AR | Host and use Invite to share the four letters or a join link. Open the link, select Join on Home, then confirm the prefilled code. |
-| Camera matches | Host or join a duel, free-for-all or team room. Select a distinct solid shirt colour and tap Ready on each phone. Keep bystanders out of view. Clothing and pose checks can make mistakes. |
+| Multiplayer | Create a room and use Invite to share the four letters or a join link. Open the link, select Join on Home, then confirm the prefilled code. |
+| Camera matches | Host or join a duel, free-for-all or team room. Choose a weapon to share your loadout immediately. Tap Ready on each phone. In a duel, centre the other player until the outfit scan completes. In group matches, centre one player at a time and tap their P number. Tap a linked number again to clear it. Torso and visible trouser colours stay on the phone for the session. Keep bystanders out of view. Clothing and pose checks can make mistakes. |
 | Target duel | No camera required. Both players select a weapon and tap Target duel. Tap the moving target to damage the rival. The server tracks 500 HP, ammunition, cooldowns, reloads, points and best of three. The centre gives extra damage. |
-| AR drone | Mark a textured surface. The first scout hovers for four seconds for distance checks, then patrols. On WebXR, fight successive enemies, reload and survive a boss every fifth wave. Mark again to restart. |
+| AR drone | Allow tracking to settle. The first scout hovers for four seconds for distance checks, then patrols. On WebXR, fight successive enemies, reload and survive a boss every fifth wave. Pause and choose Restart waves. |
 | AR cube | Both players mark the same two points A and B, in order, at least 40 cm apart. The cube moves toward B in 10 cm increments. |
-| Depth matches | Experimental. Choose Enter depth match for calibrated play. For larger groups choose 3 or 4 player free-for-all, 2v2 or 3v3. All players must use WebXR with camera access, CPU depth, vision assets and matching surface marks. A fresh pose, reported phone position, line of sight and matching depth are required to score. |
+| Depth matches | Experimental. Choose Depth AR for calibrated play. For larger groups choose 3 or 4 player free-for-all, 2v2 or 3v3. All players must use WebXR with camera access, CPU depth, vision assets and matching surface marks. A fresh pose, reported phone position, line of sight and matching depth are required to score. |
 
 In stationary waves, turn the phone to aim. Space fires, R reloads, E aims, 1 through 6 select weapons, Q cycles grenades and holding G previews a throw. Release G to throw. Tap the grenade name on touch screens to switch type. Shoot striped ammunition boxes to collect them. Pause with Escape to change the firing side, button height, effects and rendering resolution.
 
@@ -72,7 +72,7 @@ Run `python tests/camera.py` with Python Playwright and the server running local
 
 Both solo modes check for rotation before starting the camera. Gently turn the phone during setup, then aim by rotating or tilting. Tap the motion indicator to recenter. Aim opens the sights. Swipes and keyboard movement cannot steer the view. A rate-only sensor can drift. Pause to adjust the center mark, haptics or handedness.
 
-Serve over HTTPS and allow motion and camera access. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
+Serve over HTTPS and allow motion and camera access. Run `python tests/peek.py` to lean past a marked wall and fire. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
 
 See the [reference review](docs/reference-review.md) for gameplay priorities and coverage.
 

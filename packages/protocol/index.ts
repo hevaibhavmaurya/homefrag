@@ -6,7 +6,16 @@ const coord = z.number().min(-40).max(40),
 const xyz = z.tuple([coord, coord, coord])
 export const action = z.discriminatedUnion('type', [
   z.object({
+    type: z.literal('loadout'),
+    weapon: z
+      .number()
+      .int()
+      .min(0)
+      .max(GUNS.length - 1),
+  }),
+  z.object({
     type: z.literal('ready'),
+    automatic: z.boolean().optional(),
     shirt: z.enum(shirts).optional(),
     baseline: z.number().min(0.4).max(40).optional(),
     mode: z.enum(['range', 'room', 'camera']),
@@ -23,7 +32,10 @@ export const action = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('swap'), seat: z.number().int().min(0).max(5) }),
   z.object({ type: z.literal('again') }),
-  z.object({ type: z.literal('cover'), walls: z.array(z.tuple([xyz, xyz])).max(16) }),
+  z.object({
+    type: z.literal('cover'),
+    walls: z.array(z.tuple([xyz, xyz])).max(16),
+  }),
   z.object({ type: z.literal('pickup') }),
   z.object({ type: z.literal('lost') }),
   z.object({ type: z.literal('frag') }),

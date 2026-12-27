@@ -1,3 +1,4 @@
+import { throwable } from './throwables.ts'
 import * as T from 'three'
 import type { Game } from './game.ts'
 import type { RigidBody, World } from '@dimforge/rapier3d-deterministic-compat'
@@ -5,7 +6,7 @@ import { MATCH, ORDNANCE } from '../../../packages/content/index.ts'
 import { sfx } from './audio.ts'
 type Engine = typeof import('@dimforge/rapier3d-deterministic-compat').default
 let loading: Promise<Engine> | undefined
-const colors = [0xffb32e, 0x56c6d2, 0xfffaf0]
+
 export class Grenades {
   index = 0
   stock = [2, 1, 1]
@@ -14,7 +15,7 @@ export class Grenades {
   private world?: World
   private live: {
     body: RigidBody
-    mesh: T.Mesh<T.SphereGeometry, T.MeshStandardMaterial>
+    mesh: T.Group
     age: number
     kind: number
   }[] = []
@@ -64,8 +65,6 @@ export class Grenades {
     for (const l of this.live) {
       this.world?.removeRigidBody(l.body)
       this.game.scene.remove(l.mesh)
-      l.mesh.geometry.dispose()
-      ;(l.mesh.material as T.Material).dispose()
     }
     for (const c of this.clouds) {
       this.game.scene.remove(c.group)
@@ -124,10 +123,7 @@ export class Grenades {
       R.ColliderDesc.ball(0.03).setMass(0.4).setRestitution(0.46).setFriction(0.5),
       body,
     )
-    const mesh = new T.Mesh(
-      new T.SphereGeometry(0.045, 12, 8),
-      new T.MeshStandardMaterial({ color: colors[this.index] }),
-    )
+    const mesh = throwable(this.index)
     mesh.position.copy(p)
     this.game.scene.add(mesh)
     this.live.push({ body, mesh, age: 0, kind: this.index })
@@ -142,11 +138,10 @@ export class Grenades {
       if (l.mesh.position.y > next.y && l.body.linvel().y > 0.55)
         sfx.bounce(this.game.panOf(l.mesh.position))
       l.mesh.position.copy(next)
+      l.mesh.rotation.x += dt * 11
       if ((l.age += dt) < MATCH.grenadeFuse) continue
       this.world!.removeRigidBody(l.body)
       this.game.scene.remove(l.mesh)
-      l.mesh.geometry.dispose()
-      l.mesh.material.dispose()
       this.live.splice(i, 1)
       this.blast(l.kind, l.mesh.position)
     }

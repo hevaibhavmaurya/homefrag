@@ -17,7 +17,7 @@ export function meters(hp: number, ammo: number, capacity: number, reload: numbe
   const root = document.getElementById('meters')!
   const health = root.children[0] as HTMLElement,
     rounds = root.children[1] as HTMLElement
-  const label = reload ? '↻' : ammo + '/' + capacity
+  const label = reload ? '…' : ammo + '/' + capacity
   if (health.textContent !== String(hp)) {
     health.textContent = String(hp)
     health.style.setProperty('--fill', String(hp / maximum))
@@ -29,17 +29,20 @@ export function meters(hp: number, ammo: number, capacity: number, reload: numbe
   }
 }
 
+const PAUSE =
+  '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
 export function roomPause(active: boolean, release: () => void) {
   const button = document.getElementById('pauseAR')!
   const overlay = document.getElementById('overlay')!
   let paused = false
   button.hidden = !active
-  button.textContent = 'Ⅱ'
+  button.innerHTML = PAUSE
   overlay.classList.remove('resting')
   button.onclick = () => {
     paused = !paused
     release()
-    button.textContent = paused ? 'Resume' : 'Ⅱ'
+    if (paused) button.textContent = 'Resume'
+    else button.innerHTML = PAUSE
     overlay.classList.toggle('resting', paused)
   }
   return () => paused

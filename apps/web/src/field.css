@@ -742,3 +742,830 @@ body[data-screen='pause'] #paused {
   padding: 3vh 6vw;
   line-height: 1.4;
 }
+
+/* Full-screen match navigation */
+#menu footer #lab {
+  order: 4;
+  background: var(--signal) !important;
+  color: #101d24;
+  font: italic 800 5vh 'Saira Condensed';
+  min-width: 25vw;
+}
+#menu footer:has(#lab) #roomPlay {
+  background: #cff3ff !important;
+  font-size: 4vh;
+  min-width: 16vw;
+}
+#menu footer small {
+  max-width: 28vw;
+}
+#menu footer #lab:before {
+  content: '◆';
+  font-size: 0.64em;
+  margin-right: 0.65em;
+}
+#panel:has(.matchHall),
+body.options #paused {
+  --inset: max(5vw, var(--l), var(--r));
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  padding: 0 var(--inset);
+  border: none;
+  border-radius: 0;
+  clip-path: none;
+  background:
+    linear-gradient(105deg, #050d1af7 5%, #122c47cf 65%, #081329ea),
+    url('./media/depot.webp') center/cover;
+  color: white;
+  text-align: left;
+}
+#panel:has(.matchHall) #title {
+  display: none;
+}
+.matchHall {
+  display: grid;
+  grid-template-rows: 19vh minmax(0, 1fr) 14vh;
+  height: 100dvh;
+  min-height: 280px;
+}
+.matchHall header,
+.roomStrip,
+.launchRow,
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+}
+.matchHall header {
+  border-bottom: 1px solid #94c1e650;
+}
+#panel .matchHall h2,
+.matchHall h3,
+body.options #pauseTitle {
+  margin: 0;
+  font: italic 800 min(5vw, 8.3vh)/1 'Saira Condensed';
+  text-transform: uppercase;
+}
+.matchHall header span,
+.matchHall small,
+.roomStrip span,
+.launchRow label {
+  font: 800 clamp(11px, 3.1vh, 20px) 'Saira Condensed';
+  color: #9fdaf4;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.matchHall header span {
+  margin-left: auto;
+}
+#panel .matchHall button,
+#panel .matchHall select,
+#panel .matchHall input {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  color: white;
+  clip-path: var(--cut);
+  background: #294765;
+  text-transform: uppercase;
+  font: 800 clamp(14px, 4vh, 24px) 'Saira Condensed';
+  letter-spacing: 0.04em;
+  min-height: 40px;
+  padding: 0 1.6vw;
+}
+#panel .matchHall button:active {
+  filter: brightness(1.4);
+}
+#panel .matchHall header button,
+#panel .picker button {
+  font-size: 6vh;
+  line-height: 1;
+  height: 11vh;
+  min-width: 11vh;
+}
+.matchDoors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2vw;
+  padding-top: 5vh;
+}
+.matchDoors article,
+.roster article {
+  --edgeC: #bafb52;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4vh 3vw;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+  border-top: 3px solid var(--edgeC);
+  background:
+    linear-gradient(
+      125deg,
+      transparent 60%,
+      #82beff12 60% 67%,
+      transparent 67% 69%,
+      #82beff10 69% 73%,
+      transparent 73%
+    ),
+    linear-gradient(130deg, #234663e8, #0c213ad9);
+}
+.matchDoors article:nth-child(2) {
+  --edgeC: #87ddff;
+}
+.matchDoors small {
+  color: var(--edgeC);
+}
+.matchDoors h3 {
+  font-size: min(5vw, 8.5vh);
+}
+#panel .matchHall input,
+#panel .matchHall select {
+  color: #fff;
+  background: #08172d;
+  border: 1px solid #6192bd;
+  width: 100%;
+  text-align: center;
+  min-width: 0;
+  clip-path: none;
+  height: 11vh;
+}
+#panel .matchHall input {
+  letter-spacing: 0.4em;
+  font-size: 5vh;
+}
+#panel .picker select {
+  appearance: none;
+}
+#panel .matchHall button.launch {
+  background: var(--edgeC, var(--signal));
+  color: #081829;
+  font: italic 800 4.7vh 'Saira Condensed';
+  height: 13vh;
+}
+#panel .matchHall .launch:disabled {
+  opacity: 0.52;
+}
+#panel .matchHall #status {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font: 500 clamp(11px, 3.2vh, 19px)/1.25 Saira;
+  color: #d3e7fa;
+}
+#panel .matchHall .seats {
+  display: grid;
+  grid-template-rows: 14vh minmax(0, 1fr) 16vh;
+  gap: 1.5vh;
+  margin: 0;
+}
+#panel .matchHall .seats div {
+  background: none;
+  clip-path: none;
+  border: none;
+  padding: 0;
+  min-height: 0;
+}
+.roomStrip b {
+  margin-left: auto;
+  color: var(--signal);
+}
+#panel .roomStrip button {
+  color: var(--signal);
+  letter-spacing: 0.16em;
+}
+.roster {
+  display: flex;
+  gap: 1vw;
+}
+.roster article {
+  --edgeC: #7cdcff;
+  flex: 1;
+  min-width: 0;
+  padding: 2vh 1.3vw;
+  position: relative;
+}
+.roster article.gold {
+  --edgeC: #ffc071;
+}
+.roster .mine {
+  box-shadow: inset 0 0 0 2px var(--edgeC);
+}
+.roster strong {
+  font: italic 800 min(7vw, 12vh)/1 'Saira Condensed';
+  color: var(--edgeC);
+}
+.roster span {
+  font: 800 clamp(11px, 3.8vh, 24px) 'Saira Condensed';
+  text-transform: uppercase;
+}
+.roster .vacant {
+  opacity: 0.5;
+}
+#panel .roster button {
+  min-height: 7vh;
+  font-size: 3vh;
+}
+.launchRow {
+  justify-content: flex-end;
+}
+#panel .launchRow label {
+  margin-right: auto;
+  display: flex;
+  gap: 1vw;
+  align-items: center;
+}
+#panel .launchRow select {
+  width: 18vw;
+  padding: 0 6px;
+}
+#panel .launchRow #cameraReady {
+  min-width: 26vw;
+}
+#panel .launchRow button {
+  font-size: 3.5vh;
+  padding: 0 1vw;
+}
+#scanRoster {
+  position: absolute;
+  bottom: 5vh;
+  display: flex;
+  gap: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#overlay #scanRoster button {
+  color: white;
+  background: #161d31af;
+  border: 1px solid #ff935c;
+  height: 40px;
+  min-width: 40px;
+  font: 800 15px 'Saira Condensed';
+}
+#overlay #scanRoster [data-ally='true'] {
+  border-color: cyan;
+}
+#overlay #scanRoster .paired {
+  background: #34561a;
+  color: var(--signal);
+}
+#overlay[data-mode='camera'] #hint {
+  left: 12vw;
+  right: 12vw;
+  padding: 1vh;
+}
+#settingsTabs,
+.options #paused .offTab,
+.options #paused #motionHelp {
+  display: none;
+}
+body.options #paused {
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  grid-template-rows: 18vh repeat(3, 16vh);
+  gap: 2vh 3vw;
+  align-content: start;
+  align-items: stretch;
+}
+body.options #pauseTitle {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+body.options #closeOptions {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  height: 11vh;
+}
+.options #settingsTabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+  grid-column: 1;
+  grid-row: 2/5;
+}
+.options #settingsTabs button,
+body.options #paused .plain,
+body.options #paused label {
+  border: 0;
+  border-radius: 0;
+  background: #223e5cee;
+  color: white;
+  min-height: 0;
+  height: 16vh;
+  padding: 0 2vw;
+  text-align: left;
+  clip-path: var(--cut);
+  font: 800 clamp(14px, 4.1vh, 26px) 'Saira Condensed';
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+body.options #paused .offTab {
+  display: none;
+}
+body.options #paused .plain:after {
+  content: '›';
+  color: var(--signal);
+  font-size: 6vh;
+}
+.options #settingsTabs .chosen {
+  background: var(--signal);
+  color: #07172b;
+}
+body.options #paused:after {
+  grid-column: 2;
+  grid-row: 5;
+  content: 'Changes save automatically on this device.';
+  font: 500 3vh Saira;
+  color: #a8c7e1;
+}
+[data-kind] {
+  --ord: #ffbd5c;
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='white' stroke-width='2.2'%3E%3Cellipse cx='15' cy='20' rx='10' ry='10'/%3E%3Cpath d='M11 10V6h9l6 4 3 10M6 17h18M6 23h18M12 11v18m6-18v18'/%3E%3Ccircle cx='8' cy='5' r='3'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-kind='Smoke'] {
+  --ord: #76f9ff;
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='white' stroke-width='2.4'%3E%3Cpath d='M9 12h14v17H9zM9 17h14M9 24h14M12 9Q6 7 12 2M18 9Q13 6 19 2M24 9Q19 6 25 2'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-kind='Flash'] {
+  --ord: #fff9bb;
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='white' d='M17 0l2 11 10-7-7 10 10 2-11 3 7 10-10-7-2 10-3-11-10 7 7-10-10-2 11-3-7-10 10 7z'/%3E%3C/svg%3E");
+}
+#belt #cycle:before,
+#overlay #fragAR:before {
+  content: '';
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  background: var(--ord);
+  mask: var(--glyph) center/contain no-repeat;
+}
+#overlay #fragAR {
+  border-color: var(--ord);
+  color: var(--ord);
+  background: #0b1728d9;
+  width: 57px;
+  height: 57px;
+  left: calc(6vw + var(--l) + var(--reach) / 2 - 28px);
+  font: 800 11px 'Saira Condensed';
+  text-transform: uppercase;
+}
+.mirror #overlay #fragAR {
+  left: auto;
+  right: calc(6vw + var(--r) + var(--reach) / 2 - 28px);
+}
+#overlay #fragAR:active {
+  box-shadow: inset 0 0 18px var(--ord);
+}
+#hud #belt #cycle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ord);
+  border-bottom: 2px solid var(--ord);
+  padding: 4px 10px;
+}
+#menu footer #lab {
+  min-height: 14vh;
+}
+.roster article img {
+  position: absolute;
+  width: 52%;
+  height: 42%;
+  top: 5%;
+  right: 2%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 6px #0008);
+}
+.roster.two article img {
+  width: 62%;
+  height: 80%;
+  top: 10%;
+}
+.throwCard {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  color: white;
+  background: linear-gradient(110deg, #0d2036fa, #1e3654ee);
+  border-left: 3px solid var(--ord);
+  padding: 4px 14px 4px 0;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: var(--cut);
+  white-space: nowrap;
+}
+.throwCard img {
+  width: 60px;
+  height: 60px;
+}
+.throwCard b,
+.throwCard small {
+  display: block;
+  text-transform: uppercase;
+  font: 800 18px 'Saira Condensed';
+  color: var(--ord);
+}
+.throwCard small {
+  color: white;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+#overlay .throwCard {
+  left: calc(6vw + var(--l));
+  bottom: calc(var(--level) + var(--reach) + 75px);
+}
+.mirror #overlay .throwCard {
+  right: calc(6vw + var(--r));
+  left: auto;
+}
+#belt .throwCard {
+  top: 110%;
+  right: 0;
+}
+body #armoury #mods {
+  right: 4vw;
+  top: 21vh;
+  width: 22vw;
+  gap: 1.4vh;
+}
+#armoury #mods button {
+  background: #183450ee;
+  width: 100%;
+  text-align: left;
+  font: 800 clamp(11px, 3.2vh, 17px) 'Saira Condensed';
+  color: white;
+  min-height: 10vh;
+  text-transform: uppercase;
+  padding: 1vh 1vw;
+  border: none;
+  border-left: 3px solid #89deff;
+  clip-path: var(--cut);
+}
+#armoury #mods #paint {
+  border-color: var(--signal);
+}
+#armoury #mods #unlock {
+  border-color: #ffb867;
+}
+#armoury #mods button:disabled {
+  opacity: 0.68;
+}
+#armoury #category {
+  color: #81dafa;
+}
+#armoury #changer input,
+body.options #height {
+  accent-color: var(--signal);
+}
+@media (max-aspect-ratio: 18/10) {
+  #menu footer small {
+    position: absolute;
+    bottom: 16vh;
+    font-size: 10px;
+    max-width: 43vw;
+  }
+  #menu footer #cameraRange {
+    margin-left: auto;
+  }
+  #menu footer #lab {
+    min-width: 28vw;
+  }
+}
+body.options #paused .plain[aria-pressed]:after {
+  content: '';
+  width: 2.5vh;
+  height: 2.5vh;
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 3px;
+  background: white;
+  border: solid #586e85;
+  border-width: 0.8vh 4vh 0.8vh 0.8vh;
+}
+body.options #paused .plain[aria-pressed='true']:after {
+  border-color: var(--signal);
+  border-width: 0.8vh 0.8vh 0.8vh 4vh;
+  background: #082132;
+}
+#menu footer #lab {
+  flex: 1;
+}
+#panel .matchHall .launchRow > button:disabled {
+  pointer-events: none;
+}
+#overlay[data-mode='camera'] #hint {
+  font: 800 clamp(13px, 3.8vh, 20px) 'Saira Condensed';
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: linear-gradient(95deg, transparent, #071932bb 20% 80%, transparent);
+}
+#overlay[data-mode='camera'] :is(#aimAR, #shift, #reloadAR) {
+  background: #0b162a80;
+  text-shadow: 0 1px 3px #000;
+}
+#scanRoster[hidden] {
+  display: none;
+}
+#panel .matchHall .roster:not(.two) img {
+  width: 45%;
+  right: 3%;
+  top: 8%;
+}
+#panel .matchHall header span {
+  white-space: pre;
+}
+#panel .matchHall article,
+#settingsTabs {
+  animation: deployCard 0.23s ease-out;
+}
+@keyframes deployCard {
+  from {
+    opacity: 0;
+    translate: 0 7px;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #panel .matchHall article,
+  #settingsTabs {
+    animation: none;
+  }
+}
+#overlay #hint:empty {
+  display: none;
+}
+#panel .gearSelect {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+  margin-right: auto;
+}
+#panel .matchHall button.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  gap: 1vw;
+  min-width: 17vw;
+  background: #152d49;
+  border-bottom: 2px solid #79cfff;
+  color: white;
+  font: italic 800 clamp(14px, 4.4vh, 27px) 'Saira Condensed';
+  padding: 0 1.4vw;
+}
+#panel .choice svg {
+  transform: rotate(90deg);
+  color: #9ae3ff;
+}
+#panel .picker button:not(.choice),
+#panel .matchHall header button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+#panel dialog.kitSheet {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(75vw, 870px);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 0;
+  background: linear-gradient(130deg, #1b3959, #081427);
+  border: 1px solid #557c9d;
+  color: #fff;
+}
+.kitSheet::backdrop {
+  background: #030b19cf;
+  backdrop-filter: blur(5px);
+}
+#panel .kitSheet > div {
+  padding: 3vh 2vw;
+}
+#panel .kitSheet header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 9vh;
+  margin-bottom: 2vh;
+}
+#panel .kitSheet header button {
+  min-width: 10vh;
+  min-height: 9vh;
+  font-size: 7vh;
+}
+#panel .kitSheet .grid,
+#panel .kitSheet .formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1vw;
+}
+#panel .kitSheet button[data-choice] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(115deg, #193356, #254566);
+  height: 29vh;
+  font: italic 800 4.5vh/1 'Saira Condensed';
+  border: 2px solid #6182a3;
+  position: relative;
+}
+#panel .kitSheet button[aria-pressed='true'] {
+  border-color: var(--signal);
+  color: var(--signal);
+  background: linear-gradient(125deg, #264257, #225350);
+}
+#panel .kitSheet button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -5px;
+}
+#panel .kitSheet button img {
+  position: static;
+  transform: none;
+  object-fit: contain;
+  height: 15vh;
+  width: 95%;
+  margin-bottom: 1vh;
+}
+#panel .kitSheet button small {
+  font: 600 2.7vh Saira;
+  color: #b9d6ee;
+  letter-spacing: 0.06em;
+}
+#panel .matchHall .roster:not(.two) img {
+  width: 68%;
+  right: 1%;
+  top: 22%;
+  height: 33%;
+}
+#panel .matchHall .roster:not(.two) strong {
+  font-size: 7vh;
+}
+#panel .matchHall .roster:not(.two) small {
+  font-size: clamp(10px, 3vh, 18px);
+  letter-spacing: 0.03em;
+}
+#panel .matchHall .roster:not(.two) span {
+  margin-top: auto;
+}
+#panel .matchHall .roster:not(.two) button {
+  margin-top: 1vh;
+}
+#waveModes {
+  margin: auto;
+  padding: 4vh 3vw;
+  border: 1px solid #4a7493;
+  background: #0f213b;
+  color: white;
+  width: 70vw;
+}
+#waveModes::backdrop {
+  background: #020a18ce;
+  backdrop-filter: blur(5px);
+}
+#waveModes header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: italic 800 7vh 'Saira Condensed';
+  text-transform: uppercase;
+}
+#waveModes > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1vw;
+  margin-top: 3vh;
+}
+#waveModes button {
+  background: linear-gradient(140deg, #27486a, #142b49);
+  padding: 3vh 2vw;
+  color: white;
+  text-align: left;
+  font: 500 clamp(13px, 3.5vh, 20px)/1.4 Saira;
+  text-transform: none;
+  border-radius: 0;
+}
+#waveModes #tracked {
+  border-top: 3px solid var(--signal);
+}
+#waveModes #classic {
+  border-top: 3px solid #94e2ff;
+}
+#waveModes strong {
+  display: block;
+  text-transform: uppercase;
+  font: italic 800 6vh 'Saira Condensed';
+  margin: 2vh 0;
+}
+#waveModes small {
+  color: #a2e5ff;
+  font-weight: 700;
+}
+#waveModes #tracked small {
+  color: var(--signal);
+}
+#waveModes #closeWaves {
+  font-size: 7vh;
+  padding: 0 2vw;
+}
+#panel .seats .kitSheet > div {
+  padding: 3vh 2vw;
+  clip-path: none;
+  background: transparent;
+}
+#panel .seats .kitSheet .grid {
+  background: none;
+  clip-path: none;
+}
+#panel .gearSelect {
+  max-width: 32vw;
+}
+#overlay #cycleAR,
+#overlay #undoAR {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+}
+#overlay #cycleAR:not([hidden]),
+#overlay #undoAR:not([hidden]) {
+  display: flex;
+}
+#overlay.resting #cycleAR:not([hidden]),
+#overlay.resting #undoAR:not([hidden]) {
+  display: none;
+}
+#overlay #reticle {
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+#overlay[data-mode='camera']:has(#hint[data-locked='true']) #reticle {
+  box-shadow:
+    0 0 0 3px #15251a8c,
+    0 0 10px #bafb5299;
+  background: #bafb52;
+}
+
+/* Quiet in-match controls. Nothing sits over the sights or the weapon. */
+#overlay #exit {
+  top: 4vh;
+  right: calc(3vw + var(--r));
+  min-height: 40px;
+  padding: 0 14px;
+  color: white;
+  background: #0b162a80;
+  border: 1px solid #ffffff8c;
+  border-radius: 20px;
+  font: 700 14px 'Saira Condensed';
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#overlay #reloadAR,
+#hud #right #reload {
+  padding: 0;
+  font: 700 11px 'Saira Condensed';
+  letter-spacing: 0;
+}
+#overlay #scanRoster {
+  top: 4vh;
+  bottom: auto;
+  left: auto;
+  right: calc(3vw + var(--r) + 76px);
+  transform: none;
+}
+#overlay #scanRoster button {
+  border-radius: 20px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+/* Magazine icon drawn in CSS so every phone shows the same shape. */
+#magLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#magLabel[hidden] {
+  display: none;
+}
+#magLabel:before {
+  content: '';
+  width: 9px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px 1px 3px 3px;
+  background: repeating-linear-gradient(currentColor 0 1.5px, transparent 1.5px 4px);
+}

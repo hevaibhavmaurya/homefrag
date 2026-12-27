@@ -3,6 +3,18 @@ import type { Shirt } from '../tracking/shirt.ts'
 import { Surfaces } from '../roommap/surfaces.ts'
 import { Throw, blastDamage } from './throw.ts'
 const point = ([x, y, z]: Vec) => ({ x, y, z })
+// A rival leaning out can be hit on the part that shows. The body stands
+// behind the phone, so estimate the head and chest from where it points.
+function showing(cover: Surfaces, from: Vec, rival: Pose, zone: Zone, now: number) {
+  const [x, y, z] = rival.p,
+    flat = Math.hypot(rival.dir[0], rival.dir[2]) || 1
+  const bx = x - (rival.dir[0] / flat) * 0.28,
+    bz = z - (rival.dir[2] / flat) * 0.28
+  const head = { x: bx, y: y + 0.1, z: bz },
+    chest = { x: bx, y: y - 0.3, z: bz }
+  const parts = zone === 'head' ? [head] : zone === 'chest' ? [chest] : [head, chest]
+  return [point(rival.p), ...parts].some((p) => !cover.blocked(point(from), p, now))
+}
 export type Vec = [number, number, number]
 export type Zone = 'head' | 'chest' | 'limb' | 'miss'
 export interface Pose {
@@ -45,7 +57,10 @@ function fresh(): Fighter {
   }
 }
 export function target(ms: number) {
-  return { x: 0.5 + 0.34 * Math.sin(ms * 0.0017), y: 0.5 + 0.26 * Math.cos(ms * 0.0023) }
+  return {
+    x: 0.5 + 0.34 * Math.sin(ms * 0.0017),
+    y: 0.5 + 0.26 * Math.cos(ms * 0.0023),
+  }
 }
 export function nearRay(from: Vec, dir: Vec, to: Vec, r: number) {
   const delta = to.map((v, i) => v - from[i]),
@@ -53,7 +68,13 @@ export function nearRay(from: Vec, dir: Vec, to: Vec, r: number) {
   return along > 0 && Math.hypot(...delta.map((x, i) => x - along * dir[i])) <= r
 }
 export type Format = 'duel' | 'ffa3' | 'ffa4' | 'teams4' | 'teams6'
-export const capacity: Record<Format, number> = { duel: 2, ffa3: 3, ffa4: 4, teams4: 4, teams6: 6 }
+export const capacity: Record<Format, number> = {
+  duel: 2,
+  ffa3: 3,
+  ffa4: 4,
+  teams4: 4,
+  teams6: 6,
+}
 export function side(format: Format, index: number) {
   return format.startsWith('teams') ? index % 2 : index
 }
@@ -148,9 +169,17 @@ export class Duel {
     this.projectiles.push({ owner: i, sim, next: now + MATCH.step * 1000 })
     player.frags--
   }
-  ready(i: number, mode: Mode, weapon: number, now: number, baseline?: number, shirt?: Shirt) {
+  ready(
+    i: number,
+    mode: Mode,
+    weapon: number,
+    now: number,
+    baseline?: number,
+    shirt?: Shirt,
+    automatic = false,
+  ) {
     if (
-      (mode === 'camera' && !shirt) ||
+      (mode === 'camera' && !shirt && !automatic) ||
       (mode === 'range' && this.format !== 'duel') ||
       this.phase !== 'lobby' ||
       !GUNS[weapon]
@@ -277,7 +306,8 @@ export class Duel {
       !p.hp ||
       this.phase !== 'fight' ||
       now < this.start ||
-      p.cool > now ||
+      // Absorb bounded arrival jitter without accumulating extra rounds.
+      p.cool > now + (gun.auto ? 24 : 0) ||
       !p.ammo ||
       (p.reload && gun.model !== 'haymaker')
     )
@@ -297,7 +327,7 @@ export class Duel {
     } else if (p.ready === 'camera') {
       if (
         shot.age <= 300 &&
-        shot.shirt &&
+        (p.shirt ? !!shot.shirt : shot.targetIndex !== undefined) &&
         other?.ready === 'camera' &&
         other.hp &&
         side(this.format, i) !== side(this.format, index) &&
@@ -311,7 +341,7 @@ export class Duel {
       const dist = Math.hypot(...a.p.map((v, i) => v - b.p[i]))
       if (
         (this.format === 'duel' || shot.targetIndex === index) &&
-        !this.cover.blocked(point(a.p), point(b.p), now) &&
+        showing(this.cover, a.p, b, shot.zone, now) &&
         other.shirt === shot.shirt &&
         dist >= 1.2 &&
         dist < 10 &&
@@ -323,7 +353,7 @@ export class Duel {
     }
     p.reload = 0
     p.ammo--
-    p.cool = now + 60000 / gun.rpm
+    p.cool = Math.max(p.cool, now) + 60000 / gun.rpm
     if (!p.ammo) this.reload(i, now)
     if (!other || zone === 'miss') return 0
     const dmg = Math.min(

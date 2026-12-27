@@ -20,7 +20,19 @@ import { Patrol } from './flight.ts'
 const marker = document.getElementById('magLabel')!
 const notice = document.getElementById('noticeAR')!
 
+import { Incoming } from './incoming.ts'
+import { barrelStop, exposure } from '../../../packages/roommap/sight.ts'
 export class RoomGear {
+  private incoming: Incoming
+  // Smallest visible share worth drawing. Set near zero where depth trims the edge.
+  edge = 0.3
+  tick(w: AnchoredWaves, dt: number, visible: boolean, from: T.Vector3, eye: T.Vector3) {
+    const shot = w.tick(dt, visible)
+    if (shot) {
+      this.incoming.launch(from, eye, shot.boltSpeed, shot.damage)
+      sfx.bolt(0)
+    }
+  }
   private wing = makeDrone('gnat')
   private flank = new Patrol()
   private base = new T.Vector3()
@@ -30,6 +42,8 @@ export class RoomGear {
   private lastKills = 0
   private dropped = false
   private wingAttack = 0
+  private wingHidden = 0
+  private wallPoint = new T.Vector3()
   private anchorPoint = new T.Vector3()
   private anchorAxis = new T.Vector3()
   private map: Surfaces
@@ -148,6 +162,7 @@ export class RoomGear {
     visible: boolean,
     ads: number,
     kick: number,
+    blocked = (p: T.Vector3) => this.map.blocked(origin, p, performance.now()),
   ) {
     if (this.clearance < 0.65) {
       this.prompt('Too close to cover')
@@ -173,6 +188,19 @@ export class RoomGear {
     this.up.set(0, 1, 0).applyQuaternion(q)
     let strikes = 0
     const now = performance.now()
+    // Sights and barrel meet at the target. Cover beside the gun can still stop it.
+    gun.localToWorld(this.muzzle.copy(local))
+    this.aimEnd.copy(origin).addScaledVector(look, visible ? origin.distanceTo(target) : 5)
+    const stop = barrelStop(this.map, origin, this.muzzle, this.aimEnd, now)
+    const snagged = Number.isFinite(stop)
+    if (snagged) {
+      this.wallPoint
+        .subVectors(this.aimEnd, this.muzzle)
+        .normalize()
+        .multiplyScalar(stop)
+        .add(this.muzzle)
+      this.prompt('Barrel blocked · lean out')
+    } else if (guide.textContent!.startsWith('Barrel')) this.guideUntil = 0
     const cone = Math.tan((spread * Math.PI) / 180) * (1 - ads * (pellets > 1 ? 0.12 : 0.72))
     this.ray.origin.copy(origin)
     this.shotVector.copy(look)
@@ -186,13 +214,14 @@ export class RoomGear {
         .normalize()
       if (i === 0) this.shotVector.copy(direction)
       if (
+        snagged ||
         !visible ||
         !(flankHit ? this.wingHp : w.health) ||
         this.ray.distanceToPoint(target) > (flankHit ? DRONES.gnat.radius : w.enemy.radius)
       )
         continue
       this.ray.closestPointToPoint(target, this.aimEnd)
-      if (this.map.blocked(origin, this.aimEnd, now)) continue
+      if (blocked(this.aimEnd)) continue
       if (!strikes) this.shotVector.copy(direction)
       strikes++
     }
@@ -208,6 +237,7 @@ export class RoomGear {
       target,
       strikes > 0,
       flankHit ? !this.wingHp : !w.health,
+      snagged,
     )
     if (flankHit && strikes) sfx.hit()
     return strikes > 0 && !flankHit
@@ -231,6 +261,7 @@ export class RoomGear {
     target: T.Vector3,
     hit: boolean,
     dead: boolean,
+    snagged: boolean,
   ) {
     this.shots++
     if (hit) {
@@ -246,14 +277,21 @@ export class RoomGear {
     }
     buzz(12)
     gun.localToWorld(this.muzzle.copy(local))
-    const end = this.aimEnd
-      .copy(origin)
-      .addScaledVector(dir, hit ? origin.distanceTo(target) : this.clearance)
+    const end = this.aimEnd.copy(origin).addScaledVector(dir, hit ? origin.distanceTo(target) : 6)
+    let struck = snagged
+    if (snagged) end.copy(this.wallPoint)
+    else if (!hit) {
+      const reach = this.map.trace(origin, end, performance.now())
+      struck = Number.isFinite(reach)
+      if (struck) end.copy(origin).addScaledVector(dir, reach)
+    }
+    if (struck) sfx.clank(0)
     if (!this.calm) {
       this.brass.eject(gun)
       this.fx.flash(this.muzzle, 0xffbb66, 0.18, 0.05)
       this.fx.tracer(this.muzzle, end)
       if (hit) this.fx.burst(end, 0xffce74, 5, 1.2, 0.018)
+      if (struck) this.fx.burst(end, 0xc9c2b4, 7, 0.9, 0.014)
       if (hit && dead) this.fx.explode(target, 0xff6c32, 0.85)
     }
   }
@@ -287,14 +325,24 @@ export class RoomGear {
       '% accuracy  /  +' +
       xp +
       ' XP'
+    document.getElementById('mark')!.hidden = false
     document.getElementById('mark')!.textContent = 'Play again'
     sfx.over()
   }
   constructor(scene: T.Scene, map: Surfaces, patrol: Patrol) {
-    const slot = document.getElementById('slot') as HTMLSelectElement
+    this.incoming = new Incoming(scene)
+    const slot = document.getElementById('slot')!
+    let layoutIndex = 0
+    slot.textContent = 'Room 1'
     const status = document.getElementById('mapStatus')!
-    const key = () => 'homefrag.layout.' + slot.selectedIndex
-    slot.onchange = () => {
+    const key = () => 'homefrag.layout.' + layoutIndex
+    document.getElementById('resetRoom')!.onclick = () => {
+      document.getElementById('pauseAR')!.click()
+      if (this.anchorAxis.lengthSq()) document.getElementById('mark')!.click()
+    }
+    slot.onclick = () => {
+      layoutIndex = (layoutIndex + 1) % 3
+      slot.textContent = 'Room ' + (layoutIndex + 1)
       status.textContent = ''
     }
     document.getElementById('saveWalls')!.onclick = () => {
@@ -325,7 +373,7 @@ export class RoomGear {
         wall.textContent = 'Mark cover'
         status.textContent = 'Loaded ' + map.walls.length + ' walls'
       } catch {
-        status.textContent = 'Place a drone and select a saved room'
+        status.textContent = 'Wait for tracking, then choose a room'
       }
     }
     scene.add(this.wing.g)
@@ -379,6 +427,7 @@ export class RoomGear {
     this.reset()
   }
   hide() {
+    this.incoming.clear()
     this.wing.g.visible = false
     undo.hidden = wall.hidden = guide.hidden = bearing.hidden = true
     this.outline.visible = false
@@ -439,6 +488,7 @@ export class RoomGear {
       this.finish(w)
       return
     }
+    w.hp = Math.max(0, w.hp - this.incoming.step(dt, eye, this.map, performance.now(), blocked))
     const scout = this.wing.g,
       stats = DRONES.gnat
     if (w.wave > 1 && this.wingWave !== w.wave) {
@@ -467,14 +517,19 @@ export class RoomGear {
         Math.abs(screen.x) < 1 &&
         Math.abs(screen.y) < 1 &&
         Math.abs(screen.z) < 1 &&
-        !blocked?.(scout.position) &&
+        exposure(eye, scout.position, stats.radius, (p) =>
+          blocked ? blocked(this.wallPoint.copy(p)) : this.map.blocked(eye, p, performance.now()),
+        ) >= this.edge &&
         scout.position.distanceToSquared(target) > 0.25
-      if (scout.visible) {
+      if (!scout.visible || blocked?.(scout.position)) this.wingHidden += dt
+      else {
+        if (this.wingHidden > 0.4) this.wingAttack = Math.max(this.wingAttack, 0.9)
+        this.wingHidden = 0
         this.wingAttack -= dt
         if (this.wingAttack <= 0) {
-          w.hp = Math.max(0, w.hp - stats.damage)
+          this.incoming.launch(scout.position, eye, stats.boltSpeed, stats.damage)
           this.wingAttack = stats.fireEvery[0]
-          this.fx.tracer(scout.position, eye)
+          sfx.bolt(0)
         }
       }
     }
@@ -548,7 +603,7 @@ export class RoomGear {
       const distance = eye.distanceTo(mag.position)
       marker.style.left = 50 * (1 + p.x) + '%'
       marker.style.top = 50 * (1 - p.y) + '%'
-      marker.textContent = '▥  ' + distance.toFixed(1) + ' m'
+      marker.textContent = distance.toFixed(1) + ' m'
       this.hold = Math.hypot((p.x * innerWidth) / innerHeight, p.y) < 0.145 ? this.hold + dt : 0
       if ((distance < 0.95 || this.hold > 0.38) && w.collect()) {
         this.dropped = false
@@ -569,7 +624,7 @@ export class RoomGear {
       w.elapsed < this.message
         ? '+1 MAGAZINE'
         : !w.ammo && !w.reserve
-          ? 'Aim at ▥ to refill · ' + Math.ceil(MATCH.rescueSeconds - w.dry) + 's'
+          ? 'Aim at the magazine to refill · ' + Math.ceil(MATCH.rescueSeconds - w.dry) + 's'
           : !w.reload && w.ammo <= w.gun.mag * 0.22
             ? 'LOW AMMO'
             : ''

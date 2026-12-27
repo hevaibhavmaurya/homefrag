@@ -3,6 +3,8 @@ import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
 import { bindSights, meters, roomPause, hurt } from './controls.ts'
 import * as THREE from 'three'
+import { WallMask, drawFirst } from './occlusion.ts'
+import { exposure } from '../../../packages/roommap/sight.ts'
 import { makeDrone } from './models.ts'
 import { AnchoredWaves } from '../../../packages/sim/anchored.ts'
 import { reloadSeconds } from '../../../packages/content/index.ts'
@@ -11,7 +13,9 @@ import { sfx, reportShot, rotors } from './audio.ts'
 type Pipeline = { pipelineModule(): object }
 interface Engine {
   GlTextureRenderer: Pipeline
-  Threejs: Pipeline & { xrScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera } }
+  Threejs: Pipeline & {
+    xrScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera }
+  }
   XrController: Pipeline & {
     configure(config: { scale: 'absolute'; disableWorldTracking: boolean }): void
     hitTest(x: number, y: number, types: string[]): { position: THREE.Vector3Like }[]
@@ -79,7 +83,8 @@ export async function alternative(
   const paused = roomPause(mode === 'drone', release)
   document.addEventListener('visibilitychange', release)
   hint.textContent = 'Starting camera…'
-  mark.textContent = mode === 'drone' ? 'Place drone' : 'Mark A'
+  mark.hidden = mode === 'drone'
+  mark.textContent = mode === 'drone' ? 'Scanning' : 'Mark A'
   shift.textContent = mode === 'cube' ? 'Move' : 'Fire'
   let engine: Engine | undefined,
     closed = false
@@ -143,6 +148,8 @@ export async function alternative(
     }
     weapon.visible = false
     weapon.scale.setScalar(0.78)
+    drawFirst(weapon)
+    let wallMask: WallMask | undefined
     let obj: THREE.Object3D = mode === 'cube' ? cube : drone.g
     reload.onclick = () => {
       if (waves.load()) sfx.reloadOut()
@@ -158,6 +165,9 @@ export async function alternative(
       axis: THREE.Vector3 | undefined,
       sceneReady = false
     obj.visible = false
+    let trackingSince = 0,
+      sampleIndex = 0,
+      lastSample = 0
     mark.onclick = () => {
       if (!sceneReady || !tracking) return
       if (axis) {
@@ -169,9 +179,11 @@ export async function alternative(
         patrol.reset()
         scan.reset()
         surfaces.clear()
+        trackingSince = 0
         axis = a = undefined
         obj.visible = false
-        mark.textContent = mode === 'drone' ? 'Place drone' : 'Mark A'
+        mark.hidden = mode === 'drone'
+        mark.textContent = mode === 'drone' ? 'Scanning' : 'Mark A'
         return
       }
       const hit = xr.XrController.hitTest(0.5, 0.5, ['FEATURE_POINT'])[0]
@@ -202,7 +214,7 @@ export async function alternative(
     shift.onpointerdown = (e) => {
       if (mode !== 'drone' || !axis) return
       shift.setPointerCapture(e.pointerId)
-      held = gun.auto
+      held = gun.auto && !gun.single
       firing = true
     }
     shift.onlostpointercapture = () => {
@@ -212,7 +224,10 @@ export async function alternative(
       if (mode === 'cube') move()
       else if (!e.detail && axis) firing = true
     }
-    xr.XrController.configure({ scale: 'absolute', disableWorldTracking: false })
+    xr.XrController.configure({
+      scale: 'absolute',
+      disableWorldTracking: false,
+    })
     xr.addCameraPipelineModules([
       xr.GlTextureRenderer.pipelineModule(),
       xr.Threejs.pipelineModule(),
@@ -229,12 +244,13 @@ export async function alternative(
             if (!camera.parent) scene.add(camera)
             camera.add(weapon)
           }
-          if (mode === 'drone') gear = new RoomGear(scene, surfaces, patrol)
+          if (mode === 'drone') {
+            gear = new RoomGear(scene, surfaces, patrol)
+            wallMask = new WallMask(scene)
+          }
           sceneReady = true
           hint.textContent =
-            mode === 'drone'
-              ? 'Hold over a textured floor for 3s or tap Place drone'
-              : 'Aim at a textured surface and mark A'
+            mode === 'drone' ? 'Scanning room · pan slowly' : 'Aim at a textured surface and mark A'
         },
         onUpdate: (frame: { processCpuResult?: { reality?: { trackingStatus?: string } } }) => {
           const status = frame?.processCpuResult?.reality?.trackingStatus
@@ -244,6 +260,7 @@ export async function alternative(
             obj.visible = weapon.visible = false
             release()
             gear?.hide()
+            trackingSince = 0
             scan.reset()
             hint.textContent = 'Tracking paused · return to the last textured area'
             return
@@ -257,6 +274,7 @@ export async function alternative(
             performance.now() > scanAt
           ) {
             const now = performance.now()
+            trackingSince ||= now
             scanAt = now + 150
             const sample = xr.XrController.hitTest(0.5, 0.5, ['FEATURE_POINT'])[0]
             if (sample) {
@@ -265,6 +283,17 @@ export async function alternative(
               prior.copy(sample.position)
               if (scan.accept(now, camera.position.y - prior.y, 1)) mark.click()
             } else scan.reset()
+            if (!axis && now - trackingSince > 1400) {
+              const { camera } = xr.Threejs.xrScene()
+              axis = new THREE.Vector3(1, 0, 0)
+                .applyQuaternion(camera.quaternion)
+                .setY(0)
+                .normalize()
+              a = camera.position
+                .clone()
+                .add(new THREE.Vector3(axis.z, -0.58, -axis.x).multiplyScalar(2.5))
+              mark.textContent = 'Reset'
+            }
           }
           if (paused() || !axis || !a || !sceneReady || document.hidden || closed) return
           const { camera, scene } = xr.Threejs.xrScene()
@@ -287,6 +316,23 @@ export async function alternative(
             gear.hide()
             hint.textContent = 'Watch your step · return to a level area or reset'
             return
+          }
+          // Sparse visual features are only evidence of cover where observed.
+          if (now - lastSample > 85) {
+            lastSample = now
+            surfaces.trim(now)
+            const k = Math.floor(sampleIndex++ / 2) % 9
+            const sample = xr.XrController.hitTest(
+              0.5 + ((k % 3) - 1) * 0.18,
+              0.5 + (Math.floor(k / 3) - 1) * 0.16,
+              ['FEATURE_POINT'],
+            )[0]
+            if (
+              sample &&
+              sample.position.y > a.y + 0.18 &&
+              camera.position.distanceTo(sample.position) > 0.3
+            )
+              surfaces.observe(sample.position, now)
           }
           const active = fleet.get(waves.kind) ?? makeDrone(waves.kind)
           if (active !== drone) {
@@ -318,7 +364,11 @@ export async function alternative(
             waves.hp > 0 &&
             activeBody &&
             visible &&
-            !surfaces.blocked(camera.position, obj.position, now)
+            exposure(camera.position, obj.position, enemy.radius, (p) =>
+              surfaces.blocked(camera.position, p, now),
+            ) >= 0.3
+          const spottedYou = obj.visible && !surfaces.blocked(camera.position, obj.position, now)
+          wallMask?.update(surfaces)
           rotors(
             waves.hp && waves.health ? (obj.visible ? 0.25 : 0.09) / Math.max(1, distance) : 0,
             screen.z > 1 ? -screen.x : screen.x,
@@ -338,7 +388,7 @@ export async function alternative(
             held || firing,
             (p) => surfaces.blocked(camera.position, p, now),
           )
-          waves.tick(dt, obj.visible)
+          gear?.tick(waves, dt, spottedYou, obj.position, camera.position)
           get('meters').hidden = false
           if (hp > waves.hp) {
             sfx.zap(0)
@@ -362,7 +412,7 @@ export async function alternative(
               : null
           if (hit != null) {
             reportShot(gun.model, true)
-            kick = gun.kick * (gun.device.visible ? 0.8 : 1)
+            kick = Math.min(kick * 0.78 + gun.kick, 3) * (gun.device.visible ? 0.8 : 1)
             elapsed = 0
             if (hit) {
               patrol.impact(camera.position, dir, enemy.radius)
@@ -392,24 +442,16 @@ export async function alternative(
             -0.33 + 0.019 * kick - lift * 0.107,
           )
           weapon.rotation.set(
-            kick * 0.075 + 0.15 * lift,
+            kick * 0.075 * (1 - zoom * 0.52) + 0.15 * lift,
             0.16 * (1 - zoom) + 0.48 * lift,
             -0.06 * (1 - zoom) - 1.12 * lift,
           )
           articulate(rig, elapsed, fraction)
           gear?.pose(weapon, camera.quaternion, dt, zoom)
           elapsed += dt
-          kick *= Math.exp(-13 * dt)
+          kick *= Math.exp(-gun.recovery * dt)
           hint.textContent = waves.hp
-            ? 'Wave ' +
-              waves.wave +
-              ' · ' +
-              (waves.reload ? 'Reloading' : waves.reserve + ' spare') +
-              ' · ' +
-              waves.score +
-              ' pts · ' +
-              distance.toFixed(1) +
-              ' m · No depth'
+            ? 'Wave ' + waves.wave + (waves.reload ? ' · Reloading' : '')
             : 'Run over · ' + waves.score + ' pts'
         },
         onException: () => quit('Tracking unavailable. Try stationary solo.'),

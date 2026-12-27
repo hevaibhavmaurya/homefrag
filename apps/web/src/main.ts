@@ -1,3 +1,4 @@
+import { showThrow } from './kit.ts'
 import { season } from '../../../packages/sim/rewards.ts'
 import field from './field.css?inline'
 const theme = document.createElement('style')
@@ -16,7 +17,12 @@ import { initAudio, setMuted, sfx, rotors } from './audio.ts'
 
 declare global {
   interface Window {
-    homefrag: { game: Game; aim: Aim; tick: (dt: number) => void; manual: boolean }
+    homefrag: {
+      game: Game
+      aim: Aim
+      tick: (dt: number) => void
+      manual: boolean
+    }
   }
 }
 function $(id: 'video'): HTMLVideoElement
@@ -122,7 +128,12 @@ const game: Game = new Game($('view'), {
     const earned = game.kills * 15 + Math.max(0, game.wave - 1) * 40
     const record = [
       ...(old.record || []),
-      { score: game.score, wave: game.wave, hits: game.hits, shots: game.shots },
+      {
+        score: game.score,
+        wave: game.wave,
+        hits: game.hits,
+        shots: game.shots,
+      },
     ]
       .sort((a, b) => b.score - a.score)
       .slice(0, 5)
@@ -315,7 +326,10 @@ async function standings(join: boolean, transfer = '') {
   try {
     const response = await fetch('/career', {
       method: join ? 'POST' : 'GET',
-      headers: { 'X-Homefrag': 'career', ...(transfer ? { 'X-Transfer': transfer } : {}) },
+      headers: {
+        'X-Homefrag': 'career',
+        ...(transfer ? { 'X-Transfer': transfer } : {}),
+      },
     })
     if (!response.ok) throw Error()
     if (transfer === 'issue') {
@@ -393,7 +407,20 @@ $('height').oninput = () => {
 }
 layout()
 $('cameraRange').onclick = () => begin(true, true)
-$('start').onclick = () => begin(true)
+const waveModes = $('waveModes') as HTMLDialogElement
+$('start').onclick = () => {
+  if ($('roomPlay').hidden) void begin(true)
+  else waveModes.showModal()
+}
+$('closeWaves').onclick = () => waveModes.close()
+$('classic').onclick = () => {
+  waveModes.close()
+  void begin(true)
+}
+$('tracked').onclick = () => {
+  waveModes.close()
+  $('roomPlay').click()
+}
 $('practice').onclick = () => diagnostics && begin(false)
 $('again').onclick = () => begin(usingCamera, game.range)
 $('home').onclick = $('quit').onclick = () => {
@@ -430,7 +457,26 @@ function pause() {
   }
 }
 $('pause').onclick = pause
+const tabs = document.getElementById('settingsTabs')!
+const prefs = $('paused')
+const groups = [
+  ['hand', 'height', 'flick'],
+  ['quality', 'reticleSetting', 'reduced'],
+  ['sound', 'haptic'],
+]
+function tabSettings(n: number) {
+  Array.from(tabs.children).forEach((b, i) => b.classList.toggle('chosen', i === n))
+  groups.forEach((ids, i) =>
+    ids.forEach((id) => {
+      const node = document.getElementById(id)!
+      ;(node.closest('label') ?? node).classList.toggle('offTab', i !== n)
+    }),
+  )
+  prefs.dataset.page = String(n)
+}
+tabs.querySelectorAll('button').forEach((b, i) => (b.onclick = () => tabSettings(i)))
 $('options').onclick = () => {
+  tabSettings(0)
   $('pauseTitle').textContent = 'Settings'
   $('closeOptions').hidden = false
   body.classList.add('options')
@@ -472,6 +518,7 @@ document.addEventListener('visibilitychange', () => {
 let muted = !!save.read().muted
 const sound = () => {
   $('sound').textContent = muted ? 'Sound is off' : 'Sound is on'
+  $('sound').setAttribute('aria-pressed', String(!muted))
   setMuted(muted)
 }
 $('sound').onclick = () => {
@@ -564,7 +611,10 @@ const put = (id: string, val: string | number) => {
 }
 const ord = game.grenades
 $('cycle').onclick = () => {
-  if (!ord.aim) ord.index = (ord.index + 1) % 3
+  if (!ord.aim) {
+    ord.index = (ord.index + 1) % 3
+    showThrow($('cycle'), ord.index, game.range ? Infinity : ord.stock[ord.index])
+  }
 }
 $('throw').onpointerdown = (e) => {
   e.preventDefault()
@@ -628,6 +678,10 @@ function settings() {
   body.classList.toggle('cleanSight', !!hideReticle)
   $('flick').textContent = 'Flick down to reload · ' + (flick ? 'On' : 'Off')
   $('haptic').textContent = 'Haptics · ' + (quietHaptics ? 'Off' : 'On')
+  $('flick').setAttribute('aria-pressed', String(!!flick))
+  $('haptic').setAttribute('aria-pressed', String(!quietHaptics))
+  $('reduced').setAttribute('aria-pressed', String(!!reduced))
+  $('reticleSetting').setAttribute('aria-pressed', String(!hideReticle))
   game.calm = reduced
   game.quality = Math.min(devicePixelRatio, [2, 1, 1.25, 1.6, 2][quality])
   game.resize()
@@ -636,6 +690,7 @@ function settings() {
 }
 settings()
 function hud() {
+  if ($('cycle').dataset.kind !== ORDNANCE[ord.index]) $('cycle').dataset.kind = ORDNANCE[ord.index]
   put('cycle', ORDNANCE[ord.index] + '  ›')
   put('throw', game.range ? 'Throw ∞' : 'Throw ' + ord.stock[ord.index])
 

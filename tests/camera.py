@@ -41,6 +41,7 @@ with sync_playwright() as pw:
     assert p.evaluate('document.querySelector("video").srcObject===null')
     p.evaluate("navigator.mediaDevices.getUserMedia=async()=>{throw new Error('Denied')};true")
     p.click('#start')
+    p.click('#classic')
     p.wait_for_function("homefrag.aim.status==='Checking' || homefrag.aim.status==='No signal'")
     p.evaluate('sensor(5,90);sensor(0,90)')
     p.wait_for_function("document.querySelector('#cameraError').textContent.includes('Camera unavailable')")

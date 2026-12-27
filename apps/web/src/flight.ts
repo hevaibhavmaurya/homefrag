@@ -81,7 +81,7 @@ export class Patrol {
       this.yaw = Math.atan2(eye.x - base.x, eye.z - base.z)
       this.p.copy(base)
       this.p.y += MathUtils.clamp(eye.y - base.y - 0.12, radius + 0.24, 1.35)
-      if (map?.occupied(this.p, radius, now)) {
+      if (map && (map.occupied(this.p, radius, now) || map.blocked(eye, this.p, now))) {
         for (let k = 1; k <= 28; k++) {
           const angle = k * 2.4,
             r = 0.36 * Math.sqrt(k)
@@ -166,6 +166,24 @@ export class Patrol {
                 break
               }
             }
+          } else if (map && this.waypoint > 1 && map.blocked(eye, this.p, now)) {
+            // The player is behind cover. Fly to a real opening to see them.
+            for (let k = 0; k < 16; k++) {
+              const theta = phase + k * 2.39996,
+                r = 0.5 + 0.09 * k
+              this.next.set(
+                this.home.x + Math.cos(theta) * r,
+                this.goal.y,
+                this.home.z + Math.sin(theta) * r,
+              )
+              if (
+                !map.occupied(this.next, radius + 0.05, now) &&
+                !map.blocked(eye, this.next, now)
+              ) {
+                this.goal.copy(this.next)
+                break
+              }
+            }
           }
           this.path.plan(this.p, this.goal, map, radius, now)
           this.retry = this.clock + 0.45
@@ -226,6 +244,6 @@ export class FloorScan {
       this.level = height
     }
     this.last = now
-    return now - this.start >= 3000
+    return now - this.start >= 750
   }
 }

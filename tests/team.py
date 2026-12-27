@@ -10,24 +10,26 @@ with sync_playwright() as pw:
     errors=[]
     p.on("pageerror",lambda e: errors.append(str(e)))
     p.set_default_timeout(90000)
-    p.goto("http://localhost:3000")
+    p.goto(os.getenv("HOMEFRAG_URL","http://localhost:3000"))
     p.tap("#lab")
-    p.get_by_label("Room format").select_option("teams4")
+    p.get_by_label("Room format",exact=True).tap()
+    p.tap('.kitSheet[open] [data-choice="3"]')
     p.get_by_role("button",name="Host",exact=True).tap()
     code=p.locator(".seats button").first.inner_text()[-4:]
     p.add_script_tag(path=str(Path(__file__).resolve().parents[1]/"apps/web/node_modules/socket.io-client/dist/socket.io.min.js"))
     p.evaluate("""async code=>{
       window.peers=[]
-      for(const shirt of ['Blue','Red','Green']){
+      for(let i=0;i<3;i++){
         const peer=io({forceNew:true})
         peers.push(peer)
         const paired=new Promise(resolve=>peer.once('state',resolve))
         peer.emit('pair',code)
         await paired
       }
-      peers.forEach((peer,i)=>peer.emit('action',{type:'ready',weapon:1,mode:'camera',shirt:['Blue','Red','Green'][i]}))
+      peers.forEach((peer,i)=>peer.emit('action',{type:'ready',weapon:1,mode:'camera',automatic:true}))
     }""",code)
-    p.get_by_label("Loadout").select_option("0")
+    p.get_by_label("Loadout",exact=True).tap()
+    p.tap('.kitSheet[open] [data-choice="0"]')
     p.tap("#cameraReady")
     p.wait_for_selector("#shift:visible")
     p.wait_for_selector('canvas[data-weapon="sidekick"]:visible')

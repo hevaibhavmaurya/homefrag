@@ -1,3 +1,4 @@
+import { laminate } from './laminate.ts'
 import * as T from 'three'
 import { Parts, stencil, steel, rubber, carbon, iron, brass } from './fabrication.ts'
 type Model = (typeof import('../../../packages/content/index.ts').GUNS)[number]['model']
@@ -347,39 +348,44 @@ export function makeGun(id: Model) {
     p.tube(0.024, 0.245, carbon, 0, 0.013, -0.044)
     p.box(0.046, 0.036, 0.108, iron, 0, -0.031, -0.101, 0.004)
     p.box(0.052, 0.012, 0.113, carbon, 0, -0.047, -0.104, 0.002)
-    p.tube(0.019, 0.21, iron, 0, 0.003, 0.152)
-    for (let i = 0; i < 7; i++) p.tube(0.02, 0.004, carbon, 0, 0.003, 0.086 + i * 0.008)
-    p.box(0.056, 0.056, 0.132, finish, 0, -0.002, 0.19, 0.01)
-    for (let j = 0; j < 9; j++)
-      p.box(0.057, 0.003, 0.0025, carbon, 0, 0.022, 0.146 + j * 0.011, 0.001)
-    p.box(0.037, 0.004, 0.109, carbon, 0, 0.026, 0.197, 0.002)
-    p.box(0.052, 0.068, 0.041, finish, 0, -0.036, 0.241, 0.007).rotation.x = 0.17
-    p.box(0.059, 0.119, 0.017, rubber, 0, -0.033, 0.264, 0.005)
-    p.link([0, -0.074, 0.236], [0, -0.024, 0.13], 0.013, finish)
-    for (let i = 0; i < 12; i++) p.box(0.058, 0.003, 0.004, iron, 0, 0.016 - i * 0.009, 0.272)
+    if (ak) laminate(g, p, mag)
+    else {
+      p.tube(0.019, 0.21, iron, 0, 0.003, 0.152)
+      for (let i = 0; i < 7; i++) p.tube(0.02, 0.004, carbon, 0, 0.003, 0.086 + i * 0.008)
+      p.box(0.056, 0.056, 0.132, finish, 0, -0.002, 0.19, 0.01)
+      for (let j = 0; j < 9; j++)
+        p.box(0.057, 0.003, 0.0025, carbon, 0, 0.022, 0.146 + j * 0.011, 0.001)
+      p.box(0.037, 0.004, 0.109, carbon, 0, 0.026, 0.197, 0.002)
+      p.box(0.052, 0.068, 0.041, finish, 0, -0.036, 0.241, 0.007).rotation.x = 0.17
+      p.box(0.059, 0.119, 0.017, rubber, 0, -0.033, 0.264, 0.005)
+      p.link([0, -0.074, 0.236], [0, -0.024, 0.13], 0.013, finish)
+      for (let i = 0; i < 12; i++) p.box(0.058, 0.003, 0.004, iron, 0, 0.016 - i * 0.009, 0.272)
+    }
     p.tube(0.014, length - 0.14, steel, 0, 0.009, -(length + 0.14) / 2)
     p.tube(0.019, 0.056, carbon, 0, 0.009, -length + 0.028)
     for (let j = 0; j < 4; j++) p.tube(0.0198, 0.005, iron, 0, 0.009, -length + 0.006 + j * 0.009)
     if (!pump) {
-      p.box(0.05, 0.055, end - 0.14, finish, 0, 0.005, -(end + 0.14) / 2, 0.009)
-      p.box(0.04, 0.007, end + 0.054, rubber, 0, 0.033, -(end - 0.054) / 2, 0.002)
-      for (let i = 0; i < (end + 0.04) / 0.013; i++)
-        p.box(0.033, 0.008, 0.008, iron, 0, 0.04, 0.047 - i * 0.013, 0.001)
-      for (let s of [-1, 1]) {
-        for (let i = 0; i < (end - 0.175) / 0.025; i++) {
-          p.box(0.004, 0.009, 0.017, black, 0.024 * s, 0.013, -0.167 - i * 0.025, 0.002)
-          p.box(0.004, 0.006, 0.017, carbon, 0.024 * s, -0.003, -0.167 - i * 0.025, 0.001)
+      if (!ak) {
+        p.box(0.05, 0.055, end - 0.14, finish, 0, 0.005, -(end + 0.14) / 2, 0.009)
+        p.box(0.04, 0.007, end + 0.054, rubber, 0, 0.033, -(end - 0.054) / 2, 0.002)
+        for (let i = 0; i < (end + 0.04) / 0.013; i++)
+          p.box(0.033, 0.008, 0.008, iron, 0, 0.04, 0.047 - i * 0.013, 0.001)
+        for (let s of [-1, 1]) {
+          for (let i = 0; i < (end - 0.175) / 0.025; i++) {
+            p.box(0.004, 0.009, 0.017, black, 0.024 * s, 0.013, -0.167 - i * 0.025, 0.002)
+            p.box(0.004, 0.006, 0.017, carbon, 0.024 * s, -0.003, -0.167 - i * 0.025, 0.001)
+          }
+          p.box(0.006, 0.025, 0.021, iron, s * 0.024, 0.045, -end + 0.014, 0.002).rotation.z =
+            s * 0.33
         }
-        p.box(0.006, 0.025, 0.021, iron, s * 0.024, 0.045, -end + 0.014, 0.002).rotation.z =
-          s * 0.33
+        p.box(0.004, 0.028, 0.006, rubber, 0, 0.048, -end + 0.014)
+        mag.box(0.036, 0.147, 0.077, ak ? iron : carbon, 0, -0.103, -0.104, 0.006).rotation.x = ak
+          ? 0.19
+          : 0.095
+        for (let i = 0; i < 5; i++)
+          mag.box(0.039, 0.006, 0.076, iron, 0, -0.082 - i * 0.017, -0.11, 0.001)
+        mag.box(0.041, 0.013, 0.078, rubber, 0, -0.171, -0.117, 0.003)
       }
-      p.box(0.004, 0.028, 0.006, rubber, 0, 0.048, -end + 0.014)
-      mag.box(0.036, 0.147, 0.077, ak ? iron : carbon, 0, -0.103, -0.104, 0.006).rotation.x = ak
-        ? 0.19
-        : 0.095
-      for (let i = 0; i < 5; i++)
-        mag.box(0.039, 0.006, 0.076, iron, 0, -0.082 - i * 0.017, -0.11, 0.001)
-      mag.box(0.041, 0.013, 0.078, rubber, 0, -0.171, -0.117, 0.003)
       bolt.box(0.023, 0.019, 0.097, steel, 0.021, 0.009, -0.042, 0.004)
       p.box(0.008, 0.025, 0.109, black, 0.023, 0.009, -0.042)
       if (!ak) optic(p, sniper)
@@ -518,8 +524,23 @@ export function articulate(g: Rig, elapsed: number, fraction: number) {
   mag.rotation.set(out * (g.model === 'rifle' ? -0.32 : 0.12), 0, out * (drop ? 0.55 : 0.15))
   const cycle =
     pump || bolt
-      ? Math.sin(Math.PI * T.MathUtils.clamp((elapsed - 0.18) / (bolt ? 0.48 : 0.32), 0, 1))
-      : Math.sin(Math.PI * Math.min(1, elapsed / 0.1))
+      ? bolt
+        ? smooth(elapsed, 0.26, 0.46) * (1 - smooth(elapsed, 0.57, 0.78))
+        : smooth(elapsed, 0.15, 0.29) * (1 - smooth(elapsed, 0.32, 0.48))
+      : Math.sin(
+          Math.PI *
+            Math.min(
+              1,
+              elapsed /
+                (pistol
+                  ? 0.09
+                  : g.model === 'chatter'
+                    ? 0.064
+                    : g.model === 'carbine'
+                      ? 0.072
+                      : 0.093),
+            ),
+        )
   const base = pistol ? 0.002 : g.model === 'chatter' ? -0.177 : -0.246
   hand.position.set(
     -0.065 * handOut * handOut - 0.013 * reach - 0.046 * open,
@@ -540,11 +561,12 @@ export function articulate(g: Rig, elapsed: number, fraction: number) {
       T.MathUtils.lerp(base, mag.position.z - 0.082, reach) + cycle * 0.075,
     )
   }
-  if (bolt) g.slide.rotation.z = -0.45 * cycle
+  if (bolt)
+    g.slide.rotation.z = -0.68 * smooth(elapsed, 0.16, 0.26) * (1 - smooth(elapsed, 0.77, 0.89))
   const rack =
     empty && !pump && !pistol ? 0.033 * Math.sin(Math.PI * smooth(fraction, 0.76, 0.95)) : 0
   g.slide.position.z =
     pistol && empty
       ? 0.033 * (1 - smooth(fraction, 0.78, 0.84))
-      : cycle * (bolt ? 0.078 : pump ? 0.075 : 0.03) + rack
+      : cycle * (bolt ? 0.078 : pump ? 0.075 : g.model === 'rifle' ? 0.055 : 0.03) + rack
 }

@@ -32,6 +32,8 @@ with sync_playwright() as pw:
     p.wait_for_function("homefrag.game.state==='play' && document.querySelector('video').videoWidth>0")
     p.evaluate("for(let i=0;i<120;i++)homefrag.game.step(1/60);homefrag.tick(.02)")
     assert p.evaluate("!homefrag.game.room?.visible")
+    # Real phones report motion continuously. A silent sensor correctly pauses play.
+    p.evaluate("window.pulse=setInterval(()=>sensor(window.heading??115,window.tilt??65),60)")
     p.screenshot(path='/tmp/aimtest.png')
     p.mouse.move(300,200)
     p.mouse.down()
@@ -45,6 +47,8 @@ with sync_playwright() as pw:
       const {game,aim}=homefrag
       const a=game.camera.quaternion.clone()
       return [[145,65],[115,90]].map(([alpha,beta])=>{
+        window.heading=alpha
+        window.tilt=beta
         sensor(alpha,beta)
         for(let i=0;i<25;i++)aim.update(1/60,game.camera.quaternion)
         return a.angleTo(game.camera.quaternion)
@@ -66,6 +70,7 @@ with sync_playwright() as pw:
     p.tap('#pause')
     p.tap('#quit')
     assert p.evaluate("!document.querySelector('video').srcObject")
+    p.evaluate('clearInterval(window.pulse)')
     assert not errors,errors
     print('Denied access, late sensors, rotation, no drag, recenter, camera and hit passed')
     b.close()
