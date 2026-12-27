@@ -1792,9 +1792,9 @@ body #liveBreak button:active {
 #instagram {
   display: inline-flex;
   align-items: center;
-  gap: 0.55em;
-  min-height: 38px;
-  padding: 0 1em;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   background: #102b47e6;
   color: #e7f4ff;
   border: 1px solid #82bde04a;
@@ -1803,8 +1803,8 @@ body #liveBreak button:active {
   text-decoration: none;
 }
 #instagram svg {
-  width: 1.38em;
-  height: 1.38em;
+  width: 24px;
+  height: 24px;
   color: var(--signal);
 }
 #instagram:is(:hover, :focus-visible, :active) {

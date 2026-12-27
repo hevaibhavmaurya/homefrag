@@ -9,11 +9,17 @@ with sync_playwright() as pw:
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})""")
     page.goto(os.environ['HOMEFRAG_URL']+'/?join=ABCD')
     page.wait_for_selector('#weaponName:visible')
-    assert page.is_visible('#instagram')
+    icon = page.locator('#instagram')
+    assert icon.is_visible() and icon.locator('svg').is_visible()
+    assert not icon.text_content().strip(), 'Lobby shortcut should be icon-only'
+    assert icon.get_attribute('aria-label') == 'Instagram support @hevaibhavmaurya'
+    assert icon.get_attribute('href') == 'https://www.instagram.com/hevaibhavmaurya/'
     page.evaluate("dispatchEvent(new Event('beforeinstallprompt'))")
     for w,h in [(844,390),(667,375),(568,320),(390,844)]:
         page.set_viewport_size(dict(width=w,height=h))
         page.wait_for_timeout(400)
+        bounds = icon.bounding_box()
+        assert min(bounds['width'], bounds['height']) >= 44, bounds
         assert page.evaluate("""()=>{
           const boxes=['#instagram','#install','#menu footer small','#lab','#roomPlay'].map(s=>document.querySelector(s).getBoundingClientRect())
           return boxes.every((r,i)=>r.width>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&

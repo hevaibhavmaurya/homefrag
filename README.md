@@ -66,7 +66,7 @@ For live editing, run `pnpm dev`. Use the production build above for end-to-end 
 
 ## Community
 
-Tap the Instagram handle in the home lobby for help. In **Settings → Support**, you can also report a bug or share the public game link without including your room code.
+Tap the Instagram icon in the home lobby for help. In **Settings → Support**, you can also report a bug or share the public game link without including your room code.
 
 [Instagram support](https://www.instagram.com/hevaibhavmaurya/) · [GitHub profile](https://github.com/hevaibhavmaurya) · [Report a bug or suggest a feature](https://github.com/hevaibhavmaurya/homefrag/issues/new/choose)
 
