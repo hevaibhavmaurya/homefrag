@@ -227,6 +227,10 @@ io.on('connection', (socket) => {
     if (i < 0 || i >= match.players.length) return
     if (event.type === 'timeout') match.setTimeoutState(i, now, event.active)
     if (match.timeout && event.type !== 'leave') return
+    if (event.type === 'sightings') {
+      match.observe(i, now, event.players)
+      return
+    }
     if (event.type === 'cast') match.cast(i, now, event)
     if (event.type === 'loadout') {
       if (match.phase !== 'lobby' || match.players[i].ready) return

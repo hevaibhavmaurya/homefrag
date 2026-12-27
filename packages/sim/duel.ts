@@ -1,7 +1,15 @@
 import { reloadSeconds, GUNS, MATCH } from '../content/index.ts'
 import type { Shirt } from '../tracking/shirt.ts'
 import { Surfaces } from '../roommap/surfaces.ts'
-import { type Cast, flightMs, cloudMs, screened, separation } from './cameraItems.ts'
+import {
+  type Cast,
+  type Sighting,
+  landingDistance,
+  flightMs,
+  cloudMs,
+  screened,
+  separation,
+} from './cameraItems.ts'
 import { Throw, blastDamage } from './throw.ts'
 const point = ([x, y, z]: Vec) => ({ x, y, z })
 // A rival leaning out can be hit on the part that shows. The body stands
@@ -213,6 +221,15 @@ export class Duel {
     p.weapon = weapon
     if (this.players.every((p) => p.ready === mode)) this.begin(now)
   }
+  // Private fields are never included in the broadcast match snapshot.
+  #views = new Map<number, { at: number; players: Sighting[] }>()
+  observe(i: number, now: number, players: Sighting[]) {
+    if (this.phase !== 'fight' || this.timeout || this.players[i]?.ready !== 'camera') return
+    this.#views.set(i, {
+      at: now,
+      players: players.filter((s) => s.seat !== i && this.players[s.seat]),
+    })
+  }
   casts: Cast[] = []
   timeout: { by: number; at: number } | null = null
   setTimeoutState(i: number, now: number, active: boolean) {
@@ -228,6 +245,7 @@ export class Duel {
     }
   }
   shiftTimers(delta: number) {
+    this.#views.clear()
     this.start += delta
     if (this.supplyAt) this.supplyAt += delta
     for (const p of this.players) {
@@ -269,16 +287,28 @@ export class Duel {
         : -1
     p[stock]--
     p.cool = now + 550
-    this.casts.push({
+    const cast: Cast = {
       owner: i,
       at: now,
       kind: item.kind,
       target,
       range: item.range,
       travel: item.travel,
+    }
+    const recent = (seat: number) => {
+      const view = this.#views.get(seat)
+      return view && now - view.at < 650 ? view.players : []
+    }
+    const observer = recent(i)
+    cast.distances = this.players.map((_, seat) => {
+      if (seat === i || seat === target) return null
+      const d = landingDistance(cast, seat, observer, recent(seat))
+      return d === null ? null : Math.round(d * 10) / 10
     })
+    this.casts.push(cast)
   }
   begin(now: number) {
+    this.#views.clear()
     this.casts = []
     this.timeout = null
     this.projectiles = []

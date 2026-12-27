@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { density, flightMs, separation } from '../../../packages/sim/cameraItems.ts'
-import type { Duel } from '../../../packages/sim/duel.ts'
+import { side, type Duel } from '../../../packages/sim/duel.ts'
 import type { Action } from '../../../packages/protocol/index.ts'
 import { Aim } from './device.ts'
 import { throwable } from './throwables.ts'
@@ -76,7 +76,10 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
   const ctx = layer.getContext('2d')!
   overlay.before(layer)
   overlay.prepend(blood)
-  overlay.append(belt, sheet)
+  const feed = document.createElement('div')
+  feed.id = 'throwFeed'
+  feed.setAttribute('role', 'status')
+  overlay.append(belt, feed, sheet)
   let hold: HTMLButtonElement | null = null,
     down = 0,
     lock = -1,
@@ -118,7 +121,11 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       ? clamp(lock >= 0 ? range : 3, 1, 7)
       : clamp(1 + (now - down - 200) * 0.005, 1, 7)
   }
-  const moving = new Map<string, { ball: T.Group; impact: boolean; angle: number }>()
+  const moving = new Map<
+    string,
+    { ball: T.Group; impact: boolean; angle: number; origin: number; notice: HTMLElement }
+  >()
+  const bearings = new Map<number, { angle: number; at: number }>()
   const ammo: number[] = []
   let dirty = false,
     serverAt = 0,
@@ -136,41 +143,69 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       const own = c.owner === m.i,
         incoming = c.target === m.i,
         smoke = c.kind === 'smoke'
-      // Spectators of a scanned opponent see the plume around that opponent.
-      // Never assign damage based on this local display estimate.
-      const d = !own && !incoming && lock >= 0 && lock === c.target ? range : separation(c, m.i)
+      const observer = !own && !incoming
+      const d = separation(c, m.i)
       const age = time - c.at
       let fx = moving.get(key)
       if (!fx) {
-        fx = { ball: throwable(smoke ? 1 : 0), impact: false, angle: angles.y }
+        const ally = side(m.format, m.i) === side(m.format, c.owner)
+        const notice = document.createElement('span')
+        notice.dataset.team = own ? 'self' : ally ? 'ally' : 'rival'
+        notice.dataset.item = c.kind
+        const who = own ? 'You' : (ally ? 'Ally P' : 'P') + (c.owner + 1)
+        notice.textContent = who + ' · ' + (smoke ? 'Smoke' : incoming ? 'Incoming frag' : 'Frag')
+        feed.append(notice)
+        const bearing = (seat: number, fallback: number) => {
+          const seen = bearings.get(seat)
+          return seen && performance.now() - seen.at < 650 ? seen.angle : fallback
+        }
+        // With no camera alignment show a representative crossing arc. Only
+        // measured bearings determine which way a tracked player appears.
+        const start = own ? -0.3 : bearing(c.owner, observer ? (ally ? -0.53 : 0.53) : 0)
+        const end = observer ? bearing(c.target, -start * 0.26) : 0
+        fx = {
+          ball: throwable(smoke ? 1 : 0),
+          impact: false,
+          angle: end - angles.y,
+          origin: start - angles.y,
+          notice,
+        }
         moving.set(key, fx)
-        if (own && age < flightMs) {
-          sfx.toss()
-          throwAge = 0
+        if (age < flightMs) {
+          if (own) {
+            sfx.toss()
+            throwAge = 0
+          } else sfx.flyby(clamp(start * 1.5, -1, 1), d)
         }
         scene.add(fx.ball)
       }
-      const ball = fx.ball
-      ball.visible = age < flightMs && (own || incoming)
-      const yaw = fx.angle - angles.y
+      const { ball, notice } = fx
+      ball.visible = age < flightMs
+      notice.hidden = age > flightMs + 550
+      if (!notice.hidden)
+        notice.style.setProperty('--remaining', String(clamp(1 - age / flightMs, 0, 1)))
+      const yaw = fx.angle + angles.y
       if (ball.visible) {
         const t = clamp(age / flightMs, 0, 1)
-        const z = own ? 0.33 + c.travel * t : Math.max(0.42, c.range - c.travel * t)
-        ball.position.set(
-          (own ? -0.13 * (1 - t) : 0) - Math.sin(yaw) * z,
-          -0.1 + 0.48 * 4 * t * (1 - t) - 1.05 * t * t,
-          -Math.cos(yaw) * z,
-        )
+        const z = own
+          ? 0.33 + c.travel * t
+          : incoming
+            ? Math.max(0.42, c.range - c.travel * t)
+            : clamp(d, 1.2, 4.8)
+        const angle = T.MathUtils.lerp(fx.origin, fx.angle, t) + angles.y
+        const y = observer
+          ? z * (0.16 * 4 * t * (1 - t) - 0.18 * t * t)
+          : -0.1 + 0.48 * 4 * t * (1 - t) - 1.05 * t * t
+        ball.position.set(Math.sin(angle) * z, y, -Math.cos(angle) * z)
         ball.rotation.set(8 * t, 4 * t, 3 * t)
       }
       if (age < flightMs) continue
       if (!fx.impact) {
         fx.impact = true
-        if (age - flightMs < 650) detonate(c.kind, Number.isFinite(d) ? d : 9)
+        if (age - flightMs < 650) detonate(c.kind, d)
       }
-      if (!Number.isFinite(d)) continue
       const t = (age - flightMs) / 1000
-      const x = 288 - Math.sin(yaw) * 334 * Math.min(1, d / 2)
+      const x = 288 + Math.sin(yaw) * 334 * Math.min(1, d / 2)
       const y = 158 + Math.min(65, 105 / (d + 0.4))
       if (!smoke) {
         if (t > 0.72 || reduced) continue
@@ -196,7 +231,10 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       }
       const amount = density(c, time, d),
         size = (130 + 290 * Math.min(1, t * 0.85)) / (0.7 + d * 0.29)
-      if (!amount) continue
+      // Outside the cloud the player can still see the plume, without
+      // the full-screen haze or any reduction in shot visibility.
+      const plume = Math.max(amount, density(c, time, 0) * Math.min(0.28, 1.5 / Math.max(1, d)))
+      if (!plume) continue
       dirty = true
       ctx.globalAlpha = amount * 0.74
       ctx.fillStyle = '#abb2b6'
@@ -205,7 +243,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       if (w)
         for (let k = 0; k < 13; k++) {
           const a = k * 2.4 + (reduced ? 0 : t * 0.16)
-          ctx.globalAlpha = Math.min(0.86, amount * 1.7)
+          ctx.globalAlpha = Math.min(0.86, plume * 1.7)
           ctx.drawImage(
             texture,
             (k % 4) * w,
@@ -222,11 +260,15 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
     }
     for (const [key, fx] of moving)
       if (!keys.has(key)) {
+        fx.notice.remove()
         fx.ball.removeFromParent()
         moving.delete(key)
       }
   }
   return {
+    observe(seat: number, horizontal: number, at: number) {
+      bearings.set(seat, { angle: Math.atan(horizontal), at })
+    },
     suspend() {
       release()
       wasLive = false
@@ -338,7 +380,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       pause.hidden = true
       pause.disabled = false
       for (const fx of moving.values()) fx.ball.removeFromParent()
-      for (const node of [layer, sheet, belt, blood]) node.remove()
+      for (const node of [layer, sheet, belt, blood, feed]) node.remove()
     },
   }
 }

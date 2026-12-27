@@ -263,6 +263,11 @@ export const sfx = {
     noise(4300, 4, 0.1, 0.28, { type: 'bandpass' })
     tone('sine', 2700, 2100, 0.12, 0.08, { at: 0.045 })
   },
+  flyby(pan: number, distance: number) {
+    const volume = 0.22 / (1 + distance * 0.22)
+    noise(550, 0.8, 0.35, volume, { pan, to: 2700 })
+    noise(2100, 1, 0.2, volume * 0.52, { pan: -pan * 0.3, at: 0.23, to: 520 })
+  },
   toss() {
     noise(650, 0.65, 0.28, 0.38, { to: 2200 })
     noise(2400, 3, 0.09, 0.13, { at: 0.09, to: 700 })

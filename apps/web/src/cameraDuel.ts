@@ -11,7 +11,7 @@ import { save } from './device.ts'
 import { bindSights, meters } from './controls.ts'
 
 import { liveField, type Snapshot } from './liveField.ts'
-import { screened } from '../../../packages/sim/cameraItems.ts'
+import { screened, stableSightings, type Sighting } from '../../../packages/sim/cameraItems.ts'
 const el = (id: string) => document.getElementById(id)!
 export function cameraDuel(
   weapon: number,
@@ -160,6 +160,8 @@ export function cameraDuel(
       type: 'module',
     })
     worker.onerror = () => end('Player detection failed. Tap Play to retry.')
+    let prior: Sighting[] = [],
+      reported = -Infinity
     worker.onmessage = ({ data }) => {
       if (data.error) return end('Player detection unavailable. Tap Play to retry.')
       if (data.ready) {
@@ -170,20 +172,41 @@ export function cameraDuel(
       const m = state()
       if (!m) return
       const targets: { zone: Zone; look: Outfit; range: number }[] = []
+      const samples: Sighting[] = []
       for (const [i, pose] of data.poses.entries()) {
-        const part = cameraZone([pose], sample.width / sample.height)
-        if (part !== 'miss') {
-          // Approximate range from shoulder span, scaled in portrait-independent image units.
-          const a = pose[11],
-            b = pose[12]
-          const span = Math.hypot((a.x - b.x) * cam.aspect, a.y - b.y)
-          targets.push({
-            zone: part,
-            look: data.outfits[i],
-            range: T.MathUtils.clamp(0.47 / Math.max(0.04, span), 0.5, 12),
+        const a = pose[11],
+          b = pose[12]
+        if (!a || !b) continue
+        const span = Math.hypot((a.x - b.x) * cam.aspect, a.y - b.y)
+        const z = T.MathUtils.clamp(0.47 / Math.max(0.04, span), 0.5, 12)
+        const look = data.outfits[i]
+        const seat = look ? matchOutfit(refs, look) : -1
+        if (seat >= 0) {
+          const x = ((a.x + b.x) / 2 - 0.5) * cam.aspect * z * 0.89
+          samples.push({
+            seat,
+            x: Math.round(T.MathUtils.clamp(x, -24, 24) * 10) / 10,
+            z: Math.round(z * 10) / 10,
           })
         }
+        const part = cameraZone([pose], sample.width / sample.height)
+        if (part !== 'miss') targets.push({ zone: part, look, range: z })
       }
+      const stableViews = stableSightings(samples, prior)
+      for (const sample of stableViews) field.observe(sample.seat, sample.x / sample.z, data.at)
+      if (
+        m.players.length > 2 &&
+        m.phase === 'fight' &&
+        !m.paused &&
+        !m.timeout &&
+        data.at - at < 450 &&
+        data.at - reported >= 200 &&
+        performance.now() - data.at < 300
+      ) {
+        if (stableViews.length || prior.length) send({ type: 'sightings', players: stableViews })
+        reported = data.at
+      }
+      prior = samples
       const current = targets.length === 1 ? targets[0] : undefined
       const look = current?.look
       seen = targets.length

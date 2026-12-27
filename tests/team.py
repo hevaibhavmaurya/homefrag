@@ -85,6 +85,37 @@ with sync_playwright() as pw:
     p.wait_for_selector("#shift:visible")
     assert p.inner_text('#meters b')=='275'
     print('Remote blast, injury and portrait recovery passed')
+    # Player 1 watches teammate P3 throw at P4, with no reticle lock on either.
+    p.wait_for_function("document.querySelector('#liveMist').getContext('2d').getImageData(288,144,1,1).data[3]===0")
+    p.evaluate("""() => {
+      window.throwFrom=(seat,kind,target)=>peers[seat-2].emit('action',
+        {type:'cast',kind,range:3,travel:3,age:30,target})
+      window.haze=()=>document.querySelector('#liveMist').getContext('2d').getImageData(3,3,1,1).data[3]
+      throwFrom(3,'frag',3)
+    }""")
+    p.wait_for_selector('#throwFeed [data-team=ally][data-item=frag]',timeout=5000)
+    assert 'P3' in p.inner_text('#throwFeed')
+    p.screenshot(path='/tmp/allyFrag.png')
+    p.wait_for_function("!document.querySelector('#throwFeed [data-item=frag]')")
+    assert p.inner_text('#meters b')=='275'
+    # Unknown distance gives a light haze and a visible plume.
+    p.evaluate("throwFrom(4,'smoke',2);true")
+    p.wait_for_selector('#throwFeed [data-team=rival][data-item=smoke]',timeout=5000)
+    p.wait_for_function("haze()>30",timeout=5000)
+    p.wait_for_timeout(700)
+    assert 30<p.evaluate('haze()')<90
+    p.wait_for_function("haze()===0",timeout=11000)
+    # A sighting places P1 close to P3's landing. Even a corner should fog over.
+    p.evaluate("""() => {
+      peers[1].emit('action',{type:'sightings',players:[{seat:0,x:.2,z:3}]})
+      throwFrom(3,'smoke',3)
+    }""")
+    p.wait_for_selector('#throwFeed [data-team=ally][data-item=smoke]',timeout=5000)
+    p.wait_for_function("haze()>150",timeout=5000)
+    p.screenshot(path='/tmp/allySmoke.png')
+    p.wait_for_function("haze()===0",timeout=11000)
+    assert not p.locator('#throwFeed span').count()
+    print('Ally frag, distant rival smoke, close ally smoke and cleanup passed')
     assert not errors,errors
     print("2v2 pistol pixels and ammunition passed")
     browser.close()
