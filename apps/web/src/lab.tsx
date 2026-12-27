@@ -797,7 +797,13 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     domOverlay: { root: overlay },
   })
   xrActive = true
-  el('exit').onclick = () => session.end()
+  let closing = false
+  const leave = () => {
+    if (closing) return
+    closing = true
+    void session.end().catch(() => {})
+  }
+  el('exit').onclick = leave
   panel.close()
   const renderer = new T.WebGLRenderer({ alpha: true })
   const vision = mode === 'room' ? new Vision() : undefined
@@ -810,7 +816,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     token = 0
   const discard = () => {
     gate.reset()
-    anchor?.delete()
+    // Chrome drops its anchor service as AR closes. Deleting an anchor after that crashes the
+    // whole tab ("Aw, Snap!"). The session frees its own anchors when it ends.
+    if (!closing) anchor?.delete()
     anchor = undefined
     token++
     place = false
@@ -834,6 +842,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   let drone = fleet.get(waves.kind)!
   const light = new T.HemisphereLight(0xfff8dd, 0xb1c7eb, 2.6)
   el('shift').textContent = mode === 'cube' ? 'Move' : 'Fire'
+  el('shift').toggleAttribute('data-hold', mode !== 'cube')
   el('reloadAR').hidden = mode === 'cube'
   el('reloadAR').onclick = () => {
     if (mode === 'room') act({ type: 'reload' })
@@ -937,6 +946,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     seenBlasts = 0
   if (vision) {
     frag.dataset.kind = 'Frag'
+    frag.removeAttribute('data-hold')
     frag.onpointerdown = frag.onpointerup = frag.onpointercancel = frag.onlostpointercapture = null
     frag.onclick = () => {
       if (lastPose) {
@@ -1009,6 +1019,8 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   reset()
   overlay.hidden = false
   session.addEventListener('end', () => {
+    // The phone can also end AR by itself, without the Exit button.
+    closing = true
     closeSession()
     discard()
     gear?.hide()
@@ -1034,14 +1046,17 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
     if (innerWidth > innerHeight && (mode !== 'drone' || useLab.getState().code)) panel.showModal()
     else socket.disconnect()
     renderer.setAnimationLoop(null)
-    depthMask.dispose()
-    wallMask.dispose()
-    for (const obj of [cube, ring]) {
-      obj.geometry.dispose()
-      obj.material.dispose()
-    }
-    renderer.dispose()
-    renderer.forceContextLoss()
+    // Three.js and the browser still use this context while they close AR.
+    setTimeout(() => {
+      depthMask.dispose()
+      wallMask.dispose()
+      for (const obj of [cube, ring]) {
+        obj.geometry.dispose()
+        obj.material.dispose()
+      }
+      renderer.dispose()
+      renderer.forceContextLoss()
+    }, 500)
   })
   try {
     renderer.xr.enabled = true
@@ -1096,7 +1111,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
         return
       }
       if (innerHeight >= innerWidth) {
-        void session.end()
+        leave()
         return
       }
       if (place) {
@@ -1107,7 +1122,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             .createAnchor(new XRRigidTransform({ x: a.x, y: a.y, z: a.z }), space)
             .then((value) => {
               if (id === token) anchor = value
-              else value.delete()
+              else if (!closing) value.delete()
             })
             .catch(() => {})
       }
@@ -1626,7 +1641,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       renderer.render(scene, cam)
     })
   } catch (err) {
-    await session.end()
+    // Leaving during setup is not a failure to report.
+    if (closing) return
+    leave()
     throw err
   }
 }
