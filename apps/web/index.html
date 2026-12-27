@@ -6,20 +6,22 @@
 <meta name="application-description" content="Homefrag is a room AR shooter for phones. The camera shows your real room, drones fly into it, and you turn on the spot to aim and shoot them in waves with a boss every fifth wave. Six guns, upgrades and a motion-controlled camera range. A laser tag style first-person shooting game.">
 <meta name="description" content="A mobile first-person drone survival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0e1315">
+<meta name="theme-color" content="#06132d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Homefrag">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/homefrag-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/homefrag-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/homefrag-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/homefrag-180.png">
 <style>
 @font-face{font-family:Saira;font-weight:500;src:url(/fonts/saira-latin-500-normal.woff2);font-display:swap}
 @font-face{font-family:Saira;font-weight:600;src:url(/fonts/saira-latin-600-normal.woff2);font-display:swap}
 @font-face{font-family:"Saira Condensed";font-weight:800;src:url(/fonts/saira-condensed-latin-800-normal.woff2);font-display:swap}
-:root{--red:#d9330f;--ivory:#fff3dc;--ink:#1d1a17;--yellow:#ffc61a;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+:root{--signal:#bafb52;--ivory:#f4faff;--ink:#111819;--yellow:var(--signal);--red:#c24122;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--red);color:var(--ivory);font:500 16px/1.4 Saira,"Avenir Next",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#06132d;color:var(--ivory);font:500 16px/1.4 Saira,"Avenir Next",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:none}
 button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
 h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:.95;margin:0;text-wrap:balance}
@@ -34,13 +36,25 @@ h1,h2,.big{font-family:"Saira Condensed","Avenir Next Condensed","Arial Narrow",
 .plain{min-height:48px;font-weight:600;touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition:none!important}}
 </style>
+<style>
+#launch{display:none}
+[data-screen=loading] #launch{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(ellipse at 50% 46%,#143464,#06132d 72%)}
+#launch img{width:clamp(64px,22vmin,116px);height:auto;border-radius:22%;box-shadow:0 12px 40px #02081866}
+#launch strong{font:italic 800 clamp(28px,8vmin,46px)/1 "Saira Condensed",system-ui,sans-serif;text-transform:uppercase}
+#launch span{color:var(--signal);font:600 12px Saira,system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase}
+</style>
 </head>
-<body data-screen="menu">
+<body data-screen="loading">
+<div id="launch" role="status">
+  <img src="icons/homefrag-192.png" width="96" height="96" alt="" fetchpriority="high">
+  <strong>Homefrag</strong>
+  <span>Loading</span>
+</div>
 <dialog id="rotatePhone" aria-labelledby="rotateTitle">
- <svg viewBox="0 0 96 96" width="88" fill="none" stroke="#ffba53" stroke-width="3" stroke-linecap="round"><rect x="9" y="32" width="78" height="39" rx="7"/><path d="M77 46v10M20 22Q38 2 66 16L56 18M66 16l-4-10"/></svg>
+ <svg viewBox="0 0 96 96" width="88" fill="none" stroke="#bafb52" stroke-width="3" stroke-linecap="round"><rect x="9" y="32" width="78" height="39" rx="7"/><path d="M77 46v10M20 22Q38 2 66 16L56 18M66 16l-4-10"/></svg>
  <h2 id="rotateTitle">Turn your phone</h2><p>Homefrag plays in landscape. Enable auto-rotate and hold your phone sideways.</p>
 </dialog>
-<style>#rotatePhone{color:#f3f2ef;background:#10191f;text-align:center;border:1px solid #434941;max-width:340px}#rotatePhone::backdrop{background:#060c10}#rotatePhone p{font-size:15px;line-height:1.6}</style>
+<style>#rotatePhone{color:#f4faff;background:#102440;text-align:center;border:1px solid #355579;max-width:340px}#rotatePhone::backdrop{background:#06132d}#rotatePhone p{font-size:15px;line-height:1.6}</style>
 <video id="video" playsinline muted autoplay></video>
 <canvas id="view"></canvas>
 
@@ -199,8 +213,6 @@ dialog h2{font-size:40px}dialog button,dialog input{background:#463831;border-ra
 #overlay #hint{left:3vw;right:calc(3vw + 70px);top:4vh;font-size:clamp(11px,3.6vh,16px)}
 </style>
 <style>
-:root{--ivory:#f3f2e9;--yellow:#ffb941;--ink:#111819;--red:#c24122}
-html,body{background:#0b1013}
 body[data-screen=menu]{background:radial-gradient(ellipse 46% 58% at 73% 42%,#839396 0,#43545c 30%,#17262b 61%,#090f13 100%)}
 body[data-screen=menu]:before{content:"";position:fixed;inset:0;opacity:.28;background:repeating-linear-gradient(115deg,transparent 0 11%,#a4c0c414 13%,transparent 16%),linear-gradient(#0001,#0007)}
 #menu{background:linear-gradient(90deg,#090f12c9,transparent 67%);padding:6vw;gap:0}

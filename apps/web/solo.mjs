@@ -34,6 +34,10 @@ const notices = [
 const html = readFileSync('index.html', 'utf8')
   .replace(/<link [^>]*>/g, '')
   .replace(
+    'icons/homefrag-192.png',
+    'data:image/png;base64,' + readFileSync('public/icons/homefrag-192.png').toString('base64'),
+  )
+  .replace(
     /url\(\/(fonts\/[\w.-]+)\)/g,
     (_, file) =>
       'url(data:font/woff2;base64,' + readFileSync('public/' + file).toString('base64') + ')',

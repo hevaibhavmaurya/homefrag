@@ -8,7 +8,12 @@ const files = [
   ...readdirSync('dist/fonts').map((x) => 'fonts/' + x),
   ...readdirSync('dist/icons').map((x) => 'icons/' + x),
 ]
-const version = createHash('sha256').update(readFileSync('dist/index.html')).digest('hex').slice(0, 14)
+const hash = createHash('sha256')
+for (const file of files) {
+  if (file === 'index.html' || file === 'manifest.webmanifest' || file.startsWith('icons/'))
+    hash.update(file).update(readFileSync('dist/' + file))
+}
+const version = hash.digest('hex').slice(0, 14)
 writeFileSync(
   'dist/sw.js',
   `const key='homefrag-${version}', files=${JSON.stringify(files)};
