@@ -49,7 +49,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
   const belt = document.createElement('div')
   belt.id = 'liveBelt'
   belt.innerHTML =
-    '<button data-kind="frag"><svg viewBox="0 0 32 32"><path d="M12 10V5h9l6 7M8 16h16M8 22h16M13 11v17m6-17v17"/><rect x="7" y="10" width="18" height="19" rx="8"/></svg><span>Frag</span></button><button data-kind="smoke"><svg viewBox="0 0 32 32"><path d="M12 9V6h7v3M9 14h14M9 24h14M17 4c1-5 9 2 11-3"/><rect x="9" y="9" width="14" height="20" rx="3"/></svg><span>Smoke</span></button><output></output>'
+    '<button data-hold data-kind="frag"><svg viewBox="0 0 32 32"><path d="M12 10V5h9l6 7M8 16h16M8 22h16M13 11v17m6-17v17"/><rect x="7" y="10" width="18" height="19" rx="8"/></svg><span>Frag</span></button><button data-hold data-kind="smoke"><svg viewBox="0 0 32 32"><path d="M12 9V6h7v3M9 14h14M9 24h14M17 4c1-5 9 2 11-3"/><rect x="9" y="9" width="14" height="20" rx="3"/></svg><span>Smoke</span></button><output></output>'
   const buttons = Array.from(belt.querySelectorAll('button')),
     readout = belt.querySelector('output')!
   const layer = document.createElement('canvas')

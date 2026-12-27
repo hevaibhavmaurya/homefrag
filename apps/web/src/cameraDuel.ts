@@ -90,8 +90,6 @@ export function cameraDuel(
       fire.onpointercancel =
       aim.onpointerdown =
       aim.onpointerup =
-      aim.onlostpointercapture =
-      aim.onpointercancel =
         null
     reload.onclick = mark.onclick = null
     aim.classList.remove('lit')
@@ -246,6 +244,7 @@ export function cameraDuel(
       hp = 500,
       loading = false
     fire.textContent = 'Fire'
+    fire.dataset.hold = ''
     const stopInput = () => {
       held = ads = tap = false
       field.suspend()

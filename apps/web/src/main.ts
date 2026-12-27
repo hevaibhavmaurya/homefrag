@@ -1,4 +1,5 @@
 import { closeSession, showSession, sessionOpen } from './sessionPanel.ts'
+import { bindSights, guardTouches } from './controls.ts'
 import { showThrow } from './kit.ts'
 import { season } from '../../../packages/sim/rewards.ts'
 import field from './field.css?inline'
@@ -560,6 +561,7 @@ $('guns').replaceChildren(
     const b = document.createElement('button')
     b.textContent = g.name.replace('Remington ', 'R')
     b.setAttribute('aria-label', `${g.name}, ${g.kind}`)
+    b.dataset.hold = ''
     b.onpointerdown = (e) => {
       e.preventDefault()
       game.switchGun(i)
@@ -585,17 +587,10 @@ holdBtn(
   () => game.press(),
   () => game.release(),
 )
-holdBtn(
-  $('aim'),
-  () => {
-    game.aiming = true
-    $('aim').classList.add('lit')
-  },
-  () => {
-    game.aiming = false
-    $('aim').classList.remove('lit')
-  },
-)
+bindSights($('aim'), (on) => {
+  game.aiming = on
+})
+guardTouches()
 holdBtn($('reload'), () => game.reload())
 
 addEventListener('keydown', (e) => {

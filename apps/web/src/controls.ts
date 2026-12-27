@@ -1,17 +1,41 @@
 import { closeSession, showSession, sessionOpen } from './sessionPanel.ts'
+
+// Phones start text selection, the magnifier or a menu when a finger rests on the screen, then
+// cancel the touch. Stop that on [data-hold] buttons, which act on pointer events, not clicks.
+export function guardTouches() {
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.cancelable && (e.target as Element).closest?.('[data-hold]')) e.preventDefault()
+    },
+    { passive: false },
+  )
+  document.addEventListener('selectstart', (e) => {
+    const node = e.target as Node
+    const from = node instanceof Element ? node : node.parentElement
+    if (!from?.closest('input, textarea, #leaders')) e.preventDefault()
+  })
+}
+
+const TAP = 300
+// A tap keeps the sights up until the next tap. A longer press shows them only while held.
+// The 'lit' class is the state, so code that lowers the sights only has to remove it.
 export function bindSights(button: HTMLElement, apply: (on: boolean) => void) {
+  let since = 0,
+    wasOn = false
+  const set = (on: boolean) => {
+    apply(on)
+    button.classList.toggle('lit', on)
+  }
+  button.classList.remove('lit')
   button.onpointerdown = (e) => {
     button.setPointerCapture(e.pointerId)
-    apply(true)
-    button.classList.add('lit')
+    since = e.timeStamp
+    wasOn = button.classList.contains('lit')
+    set(true)
   }
-  button.onlostpointercapture =
-    button.onpointercancel =
-    button.onpointerup =
-      () => {
-        apply(false)
-        button.classList.remove('lit')
-      }
+  // No pointercancel handler: a touch taken away by the phone must not lower the sights.
+  button.onpointerup = (e) => set(e.timeStamp - since < TAP && !wasOn)
 }
 
 export function meters(hp: number, ammo: number, capacity: number, reload: number, maximum = 100) {

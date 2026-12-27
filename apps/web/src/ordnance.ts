@@ -57,6 +57,7 @@ export class Ordnance {
         showThrow(button, this.index, this.stock[this.index])
       }
     }
+    button.dataset.hold = ''
     button.onpointerdown = (e) => {
       button.setPointerCapture(e.pointerId)
       this.aiming = true

@@ -32,7 +32,7 @@ To create a self-contained solo game, run `pnpm --filter web solo` and open `app
 
 | Mode | Controls and rules |
 | --- | --- |
-| Solo | Use HTTPS. Choose Solo. Tracking starts automatically. Aim toward a textured floor for best alignment. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Hold Aim while firing. Aim at the magazine marker briefly to collect it. |
+| Solo | Use HTTPS. Choose Solo. Tracking starts automatically. Aim toward a textured floor for best alignment. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Tap Aim to keep the sights up while firing, or hold it to use them briefly. Aim at the magazine marker briefly to collect it. |
 | Stationary solo | Available in the standalone build and as a fallback if room tracking fails. Rotational aiming with a camera background. This mode uses simulated boundaries. The camera image does not supply collision geometry. |
 | Camera range (diagnostics only, `?test=arena`) | Aim at a training drone over live video. Rotate or tilt your phone with motion access. Wait for the motion check before play. No incoming damage. |
 | Multiplayer | Create a room and use Invite to share the four letters or a join link. Open the link, select Join on Home, then confirm the prefilled code. |
@@ -56,7 +56,7 @@ Use a clear, private, level space with consenting players. Keep away from stairs
 
 ## Landscape and guest scores
 
-Turn the phone sideways before playing. Portrait pauses the camera game and exits immersive AR. Re-enter AR and mark the room again after rotating back. The phone controls aim. The on-screen aim button raises the sights.
+Turn the phone sideways before playing. Portrait pauses the camera game and exits immersive AR. Re-enter AR and mark the room again after rotating back. The phone controls aim. Tap the on-screen aim button to raise or lower the sights, or hold it to raise them briefly.
 
 Career can create an optional guest profile tied to a browser cookie. A server restart clears scores by default outside Docker. Set HOMEFRAG_DB to a writable SQLite path to retain them. The Docker command above uses a named volume. Use the one-time profile transfer before clearing cookies. Local finishes and solo XP stay on this browser.
 
@@ -72,7 +72,7 @@ Run `python tests/camera.py` with Python Playwright and the server running local
 
 Both solo modes check for rotation before starting the camera. Gently turn the phone during setup, then aim by rotating or tilting. Tap the motion indicator to recenter. Aim opens the sights. Swipes and keyboard movement cannot steer the view. A rate-only sensor can drift. Pause to adjust the center mark, haptics or handedness.
 
-Serve over HTTPS and allow motion and camera access. Run `python tests/peek.py` to lean past a marked wall and fire. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
+Serve over HTTPS and allow motion and camera access. Run `python tests/peek.py` to lean past a marked wall and fire. Run `python tests/sights.py` to check Aim and Fire with real touches, and `python tests/arexit.py` to leave solo AR safely. Run `pnpm --filter web solo` and `python tests/gyro.py` to exercise the standalone build with simulated permissions, orientation and video. For regression tests only, `?test=arena` exposes stationary scenes without camera inputs. The separate target duel is a network test.
 
 See the [reference review](docs/reference-review.md) for gameplay priorities and coverage.
 

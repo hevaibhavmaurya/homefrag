@@ -88,6 +88,7 @@ export async function alternative(
   mark.hidden = mode === 'drone'
   mark.textContent = mode === 'drone' ? 'Scanning' : 'Mark A'
   shift.textContent = mode === 'cube' ? 'Move' : 'Fire'
+  shift.toggleAttribute('data-hold', mode !== 'cube')
   let engine: Engine | undefined,
     closed = false
   const orientation = matchMedia('(orientation: portrait)')
@@ -262,7 +263,9 @@ export async function alternative(
             tracking = !['LIMITED', 'LOST', 'NOT_AVAILABLE'].includes(status.toUpperCase())
           if (!tracking) {
             obj.visible = weapon.visible = false
-            release()
+            // Keep the sights: tracking often drops for a moment.
+            held = firing = false
+            rotors(0, 0)
             gear?.hide()
             trackingSince = 0
             scan.reset()
