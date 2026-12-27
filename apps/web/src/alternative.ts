@@ -33,7 +33,7 @@ async function loadEngine() {
   runtime.THREE = THREE
   await new Promise<void>((resolve, reject) => {
     const tag = document.createElement('script')
-    tag.src = '/xr/xr.js'
+    tag.src = '/v1/xr/xr.js'
     tag.dataset.preloadChunks = 'slam'
     const timer = setTimeout(() => reject(new Error('Engine timed out')), 20000)
     const done = () => {
@@ -478,4 +478,17 @@ export async function alternative(
   } catch {
     quit('Camera tracking unavailable. Try stationary solo.')
   }
+}
+
+if (
+  /iPhone|iPad|iPod/.test(navigator.userAgent) &&
+  !(navigator as Navigator & { connection?: { saveData: boolean } }).connection?.saveData
+) {
+  const preload = () => {
+    for (const file of ['xr.js', 'xr-slam.js']) {
+      void fetch('/v1/xr/' + file, {priority:'low'}).then(r=>r.arrayBuffer()).catch(()=>{})
+    }
+  }
+  if (window.requestIdleCallback) window.requestIdleCallback(preload)
+  else setTimeout(preload, 2500)
 }

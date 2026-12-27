@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.add_init_script("Object.defineProperty(navigator,'xr',{value:undefined})")
-    p.route('**/xr/xr.js',lambda route:route.fulfill(content_type='application/javascript',body="""
+    p.route('**/v1/xr/xr.js',lambda route:route.fulfill(content_type='application/javascript',body="""
     const camera=new THREE.PerspectiveCamera(60,2,.01,30)
     const scene=new THREE.Scene()
     scene.add(camera)

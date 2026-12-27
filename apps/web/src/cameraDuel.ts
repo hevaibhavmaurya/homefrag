@@ -1,3 +1,4 @@
+import { warmDetection, detectionReady, releaseDetection } from './detection.ts'
 import * as T from 'three'
 import { difference, matchOutfit, type Outfit } from '../../../packages/tracking/outfit.ts'
 import { side } from '../../../packages/sim/duel.ts'
@@ -73,7 +74,11 @@ export function cameraDuel(
     ended = true
     clearTimeout(timeout)
     cancelAnimationFrame(frame)
-    worker?.terminate()
+    if (worker) {
+      worker.onmessage = null
+      worker.onerror = null
+    }
+    if (reason.includes('Detection stalled') || reason.includes('timed out')) releaseDetection()
     stream?.getTracks().forEach((t) => t.stop())
     video.srcObject = null
     video.remove()
@@ -153,9 +158,9 @@ export function cameraDuel(
       pending = false,
       last = -Infinity,
       seen = 0
-    worker = new Worker(new URL('./pose.worker.ts', import.meta.url), {
-      type: 'module',
-    })
+    worker = warmDetection()
+    ready = detectionReady()
+    const since = performance.now()
     worker.onerror = () => end('Player detection failed. Tap Play to retry.')
     let prior: Sighting[] = [],
       reported = -Infinity
@@ -165,6 +170,7 @@ export function cameraDuel(
         ready = true
         return
       }
+      if (data.progress !== undefined || data.at < since) return
       pending = false
       const m = state()
       if (!m) return

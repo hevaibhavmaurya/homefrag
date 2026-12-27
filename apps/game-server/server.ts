@@ -27,12 +27,16 @@ const types: Record<string, string> = {
 const server = createServer(async (req, res) => {
   const path = new URL(req.url || '/', 'http://localhost').pathname
   if (path === '/version') {
-    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' })
+    res.writeHead(200, {
+      'Content-Type': 'text/plain',
+      'Cache-Control': 'no-store',
+    })
     res.end(process.env.HOMEFRAG_COMMIT || 'local')
     return
   }
   if (path === '/career') return career(req, res)
-  const name = path === '/' ? 'index.html' : path.slice(1)
+  const versioned = /^\/v1\/(vision|xr)\//.test(path)
+  const name = path === '/' ? 'index.html' : path.slice(versioned ? 4 : 1)
   const type = name === 'xr/LICENSE' ? 'text/plain' : types[extname(name)]
   if (!type || !/^([\w-]+\/){0,2}[\w.-]+$/.test(name)) {
     res.writeHead(404).end()
@@ -45,22 +49,52 @@ const server = createServer(async (req, res) => {
         : '../web/dist/' + name,
       import.meta.url,
     )
-    const { size, mtimeMs } = await stat(file)
+    let source = file
+    let encoding = ''
+    const compressible = /^(vision|xr)\/.*\.(wasm|task|js|tflite)$/.test(name)
+    if (compressible) {
+      const accepts = (req.headers['accept-encoding'] || '')
+        .toLowerCase()
+        .split(',')
+        .map((x) => x.trim())
+      for (const method of ['br', 'gzip']) {
+        if (!accepts.some((x) => x.split(';')[0].trim() === method && !/;\s*q=0(?:\.0*)?$/.test(x)))
+          continue
+        const candidate = new URL(
+          '../web/dist/encoded/' + name + (method === 'br' ? '.br' : '.gz'),
+          import.meta.url,
+        )
+        if (await stat(candidate).catch(() => null)) {
+          source = candidate
+          encoding = method
+          break
+        }
+      }
+    }
+    const { size, mtimeMs } = await stat(source)
     const headers = {
       'Content-Type': type,
+      ...(compressible
+        ? {
+            Vary: 'Accept-Encoding',
+            'X-Original-Size': String((await stat(file)).size),
+          }
+        : {}),
+      ...(encoding ? { 'Content-Encoding': encoding } : {}),
       ETag: `W/"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`,
       // Built assets carry a hash in their name. The AR engine is a pinned, multi-megabyte package.
-      'Cache-Control': name.startsWith('assets/')
-        ? 'public, max-age=31536000, immutable'
-        : name.startsWith('xr/')
-          ? 'public, max-age=604800'
-          : 'no-cache',
+      'Cache-Control':
+        versioned || name.startsWith('assets/')
+          ? 'public, max-age=31536000, immutable'
+          : name.startsWith('xr/')
+            ? 'public, max-age=604800'
+            : 'no-cache',
     }
     if (req.headers['if-none-match'] === headers.ETag) {
       res.writeHead(304, headers).end()
       return
     }
-    res.writeHead(200, headers).end(await readFile(file))
+    res.writeHead(200, headers).end(await readFile(source))
   } catch {
     res.writeHead(404).end()
   }

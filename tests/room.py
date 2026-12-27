@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("Object.defineProperty(navigator,'xr',{value:undefined})")
-    page.route("**/xr/xr.js", lambda r: r.fulfill(content_type="text/javascript", body=TRACKER))
+    page.route("**/v1/xr/xr.js", lambda r: r.fulfill(content_type="text/javascript", body=TRACKER))
     page.goto(os.getenv("HOMEFRAG_URL", "http://localhost:3000"))
     page.tap("#roomPlay")
     page.wait_for_function("!!window.pipeline")

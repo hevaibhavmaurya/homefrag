@@ -1,8 +1,8 @@
 import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision'
 async function start() {
-  const files = await FilesetResolver.forVisionTasks(self.location.origin + '/vision', true)
+  const files = await FilesetResolver.forVisionTasks(self.location.origin + '/v1/vision', true)
   const detector = await ObjectDetector.createFromOptions(files, {
-    baseOptions: { modelAssetPath: self.location.origin + '/vision/furniture.tflite' },
+    baseOptions: { modelAssetPath: self.location.origin + '/v1/vision/furniture.tflite' },
     maxResults: 5,
     scoreThreshold: 0.56,
     categoryAllowlist: ['chair', 'couch', 'bed', 'dining table', 'tv'],

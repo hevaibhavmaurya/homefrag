@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "test": "node --test tests/*.mjs",
-    "build": "vite build && node offline.mjs",
+    "build": "vite build && node offline.mjs && node compress.mjs",
     "dev": "vite",
     "check": "tsc",
     "vision": "node vision.mjs",

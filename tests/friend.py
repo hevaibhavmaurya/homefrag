@@ -35,6 +35,7 @@ with sync_playwright() as pw:
 
     a,b = phone(),phone()
     a.goto(url)
+    assert not a.workers or all("pose.worker" not in w.url for w in a.workers)
     a.tap("#lab")
     a.get_by_role("button", name="Host", exact=True).tap()
     code = a.locator(".roomStrip button").inner_text()[-4:]
@@ -49,6 +50,8 @@ with sync_playwright() as pw:
         name=owner.locator('.mine small').last.inner_text()
         guest.wait_for_function("name=>document.querySelector('.roster article:not(.mine) small:last-child').innerText===name",arg=name)
     print("Both loadout previews updated before ready",flush=True)
+    warmed = [w for w in a.workers if "pose.worker" in w.url]
+    assert len(warmed)==1
     a.tap("#cameraReady")
     b.wait_for_function("document.querySelector('.roster article:not(.mine) span').textContent==='Ready'")
     assert a.is_visible("#panel") and b.is_enabled("#cameraReady")
@@ -74,5 +77,6 @@ with sync_playwright() as pw:
     for p in (a,b):
         p.wait_for_selector("#panel:visible")
         p.wait_for_function("document.querySelectorAll('video').length===1")
+    assert [w for w in a.workers if "pose.worker" in w.url]==warmed
     assert not errors, errors
     print("Both in match, second phone fired, reloaded and both returned to lobby")

@@ -1,3 +1,4 @@
+import { warmDetection, releaseDetection } from './detection.ts'
 import { closeSession } from './sessionPanel.ts'
 import { previewKit } from './kit.ts'
 import { throwable } from './throwables.ts'
@@ -54,6 +55,7 @@ let dmgTimer = 0,
 const el = (id: string) => document.getElementById(id)!
 const panel = el('panel') as HTMLDialogElement
 const useLab = create(() => ({
+  detection: '',
   code: '',
   count: 0,
   step: 0,
@@ -93,12 +95,16 @@ socket.on('damage', (damage: number) => {
   dmgTimer = window.setTimeout(() => useDuel.setState({ damage: 0 }), 550)
 })
 function dropped(error: string) {
+  releaseDetection()
   tokenKey = ''
   useDuel.setState({ state: null })
   update({ code: '', count: 0, busy: false, error })
   stopCamera?.()
 }
-socket.on('seat', (key) => (tokenKey = key))
+socket.on('seat', (key) => {
+  tokenKey = key
+  warmDetection((detection) => update({ detection }))
+})
 function reconnect() {
   if (tokenKey && socket.connected) socket.emit('resume', tokenKey)
 }
@@ -572,7 +578,7 @@ function Controls() {
   const [input, set] = useState(invite)
   const [format, setFormat] = useState<Format>('duel')
   const seats = m?.players.length ?? 2
-  const { code, count, step, error, busy } = useLab()
+  const { code, count, step, error, busy, detection } = useLab()
   const duel = !!code && seats === 2
   const local = m?.players[m.i]
   useEffect(() => {
@@ -743,6 +749,11 @@ function Controls() {
       )}
       <footer id="status" role="status">
         {error ||
+          (detection.includes('Retry') ? (
+            <button onClick={() => warmDetection()}>Retry player detection</button>
+          ) : (
+            detection
+          )) ||
           (!code
             ? busy
               ? 'Connecting…'

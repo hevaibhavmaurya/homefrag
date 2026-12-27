@@ -4,7 +4,7 @@ const files = [
   './',
   'index.html',
   'manifest.webmanifest',
-  ...readdirSync('dist/assets').map((x) => 'assets/' + x),
+  ...readdirSync('dist/assets').filter(x => !x.startsWith('pose.worker-')).map((x) => 'assets/' + x),
   ...readdirSync('dist/fonts').map((x) => 'fonts/' + x),
   ...readdirSync('dist/icons').map((x) => 'icons/' + x),
 ]

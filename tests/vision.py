@@ -17,6 +17,7 @@ with sync_playwright() as pw:
        const timer=setTimeout(()=>reject('worker timeout'),30000)
        worker.onerror=e=>reject(e.message)
        worker.onmessage=async e=>{
+         if(e.data.progress!==undefined)return
          if(e.data.error){reject('model unavailable');return}
          if(e.data.ready){
            const image=new Image()
