@@ -24,7 +24,7 @@ Open http://localhost:3000. For development, use `pnpm dev` and open the Vite UR
 
 For experimental AR duels run `pnpm vision` **before** building. This requires curl and fetches Google's Pose Landmarker Lite task, checks its checksum and stages MediaPipe runtime files locally. These assets are excluded from Git. If you already built without the model, run `pnpm exec turbo run build --force` after staging it. Confirm /vision/pose.task returns a file. The optional Dockerfile includes this step. Use `docker build -t homefrag .` and `docker run --rm -v homefrag-data:/app/data -p 127.0.0.1:3000:3000 homefrag`.
 
-To create a self-contained solo game, run `pnpm --filter web solo` and open `apps/web/dist/Homefrag-Solo.html` directly in a WebGL 2 browser. Solo waves and training use live video and phone rotation. Camera modes request live video on compatible browsers. Local files may be denied camera access. Serve over HTTPS for reliable permission prompts, multiplayer and AR.
+To create a self-contained solo game, run `pnpm --filter web solo` and open `apps/web/dist/Homefrag-Solo.html` directly in a WebGL 2 browser. Stationary solo waves use live video and phone rotation. Camera modes request live video on compatible browsers. Local files may be denied camera access. Serve over HTTPS for reliable permission prompts, multiplayer and AR.
 
 ## Play
 
@@ -32,17 +32,17 @@ To create a self-contained solo game, run `pnpm --filter web solo` and open `app
 
 | Mode | Controls and rules |
 | --- | --- |
-| Room play | Use HTTPS. Open Room play or Waves → Room waves. Tracking starts automatically. Aim toward a textured floor for best alignment. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Hold Aim while firing. Aim at the magazine marker briefly to collect it. |
-| Stationary waves | Rotational aiming with a camera background. This mode uses simulated boundaries. The camera image does not supply collision geometry. |
-| Camera range | Aim at a training drone over live video. Rotate or tilt your phone with motion access. Wait for the motion check before play. No incoming damage. |
+| Solo | Use HTTPS. Choose Solo. Tracking starts automatically. Aim toward a textured floor for best alignment. Turn or step sideways to check the first scout. WebXR uses surface hit tests and optional depth. The alternative tracker uses visual features without depth. Hold Aim while firing. Aim at the magazine marker briefly to collect it. |
+| Stationary solo | Available in the standalone build and as a fallback if room tracking fails. Rotational aiming with a camera background. This mode uses simulated boundaries. The camera image does not supply collision geometry. |
+| Camera range (diagnostics only, `?test=arena`) | Aim at a training drone over live video. Rotate or tilt your phone with motion access. Wait for the motion check before play. No incoming damage. |
 | Multiplayer | Create a room and use Invite to share the four letters or a join link. Open the link, select Join on Home, then confirm the prefilled code. |
 | Camera matches | Host or join a duel, free-for-all or team room. Choose a weapon to share your loadout immediately. Tap Play on each phone. In a duel, centre the other player until the outfit scan completes. In group matches, centre one player at a time and tap their P number. Tap a linked number again to clear it. Torso and visible trouser colours stay on the phone for the session. Keep bystanders out of view. Clothing and pose checks can make mistakes. |
 | Target duel | No camera required. Available only as Target test in `?test=arena`. Tap the moving target to damage the rival. The server tracks 500 HP, ammunition, cooldowns, reloads, points and best of three. The centre gives extra damage. |
-| AR drone | Allow tracking to settle. The first scout hovers for four seconds for distance checks, then patrols. On WebXR, fight successive enemies, reload and survive a boss every fifth wave. Pause and choose Restart waves. |
+| AR drone | Allow tracking to settle. The first scout hovers for four seconds for distance checks, then patrols. On WebXR, fight successive enemies, reload and survive a boss every fifth wave. Pause and choose Room layout → Restart waves. |
 | AR cube | Both players mark the same two points A and B, in order, at least 40 cm apart. The cube moves toward B in 10 cm increments. |
 | Depth matches | Experimental. Use Depth test in `?test=arena` for calibrated play. For larger groups choose 3 or 4 player free-for-all, 2v2 or 3v3. All players must use WebXR with camera access, CPU depth, vision assets and matching surface marks. A fresh pose, reported phone position, line of sight and matching depth are required to score. |
 
-In stationary waves, turn the phone to aim. Space fires, R reloads, E aims, and 1 through 6 select weapons. Shoot striped ammunition boxes to collect them. Pause with Escape to change the firing side, button height, effects and rendering resolution.
+In stationary waves, turn the phone to aim. Space fires, R reloads, E aims, and 1 through 6 select weapons. Shoot striped ammunition boxes to collect them. Pause with Escape or the pause button to switch firing side, sound or haptics. Open Settings from the lobby for button height, effects and rendering resolution.
 
 Use a clear, private, level space with consenting players. Keep away from stairs. Stop if tracking drifts. Effects can flash. The phone check shows available APIs. Actual permissions and simultaneous camera/depth access are tested only during use. No camera images are sent to the game server. Positions and hit claims for AR duels are transient. Scores and preferences for solo stay on the device.
 

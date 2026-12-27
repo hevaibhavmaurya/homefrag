@@ -32,7 +32,6 @@ export function cameraDuel(
   video.playsInline = video.muted = true
   video.style.cssText = 'position:fixed;inset:0;object-fit:cover;width:100%;height:100%;z-index:3'
   overlay.before(video)
-  overlay.classList.remove('resting')
   overlay.hidden = true
   overlay.dataset.mode = 'camera'
   overlay.style.zIndex = '5'
@@ -263,8 +262,7 @@ export function cameraDuel(
     reload.onclick = () => {
       if (!field.blocking()) send({ type: 'reload' })
     }
-    mark.onclick = () => send({ type: 'again' })
-    mark.textContent = 'Play again'
+    let lastPanelState: Snapshot | null = null
     let rotated = false,
       lastVideo = -1
     function tick(now: number) {
@@ -290,13 +288,22 @@ export function cameraDuel(
         (started && m.phase === 'lobby')
       )
         return end('Match ended. Return to the lobby to play again.')
+      const covered = !!m.timeout || m.phase === 'over'
+      if (covered && lastPanelState === m) {
+        frame = requestAnimationFrame(tick)
+        return
+      }
+      if (covered && !lastPanelState) video.pause()
+      if (!covered && lastPanelState) void video.play().catch(() => {})
+      lastPanelState = covered ? m : null
       if (cam.aspect !== innerWidth / innerHeight) {
         cam.aspect = innerWidth / innerHeight
         cam.updateProjectionMatrix()
         renderer!.setSize(innerWidth, innerHeight)
       }
       if (
-        !m.timeout &&
+        !covered &&
+        !m.paused &&
         ready &&
         !pending &&
         now - last > 75 &&
@@ -332,7 +339,7 @@ export function cameraDuel(
         submitted = true
         send({ type: 'ready', mode: 'camera', weapon, automatic: true })
       }
-      if (submitted && !m.paused && pending && now - last > 12000)
+      if (submitted && !covered && !m.paused && pending && now - last > 12000)
         return end('Detection stalled. Tap Play to retry.')
       if (m.phase !== 'lobby' && !started) {
         if (me.ready !== 'camera') return end('Return to the lobby to play again.')
@@ -379,8 +386,13 @@ export function cameraDuel(
           zone !== 'miss' &&
           !screened(m.casts, m.now, m.i, confirmed)
       field.update(m, live, age <= 300 ? confirmed : -1, range, at, dt, now, scene)
+      if (covered) {
+        held = ads = tap = false
+        frame = requestAnimationFrame(tick)
+        return
+      }
       if (!seen) scanNote = ''
-      roster.hidden = !started || m.phase === 'over' || (m.format === 'duel' && !refs.size)
+      roster.hidden = !started || (m.format === 'duel' && !refs.size)
       const label =
         m.format === 'duel'
           ? refs.size
@@ -395,55 +407,23 @@ export function cameraDuel(
           ? 'Loading player detection…'
           : m.phase === 'lobby'
             ? 'Waiting for players · tap Play'
-            : m.phase === 'over'
-              ? (won ? 'Victory' : 'Defeat') +
-                ' · ' +
-                me.score +
-                ' pts · +' +
-                Math.floor(me.score / 10) +
-                ' XP · ' +
-                m.players.filter((p) => p.again).length +
-                '/' +
-                m.players.length +
-                ' ready'
-              : m.phase === 'break'
-                ? won
-                  ? 'Round won'
-                  : 'Round lost'
-                : !me.hp
-                  ? 'Eliminated · spectating'
-                  : m.timeout
-                    ? ''
-                    : !live
-                      ? 'Round ' + m.round + ' · ' + Math.ceil((m.start - m.now) / 1000)
-                      : label
+            : m.phase === 'break'
+              ? won
+                ? 'Round won'
+                : 'Round lost'
+              : !me.hp
+                ? 'Eliminated · spectating'
+                : m.timeout
+                  ? ''
+                  : !live
+                    ? 'Round ' + m.round + ' · ' + Math.ceil((m.start - m.now) / 1000)
+                    : label
       if (hint.textContent !== message) hint.textContent = message
-      if (m.phase === 'over') mark.textContent = me.again ? 'Waiting…' : 'Play again'
-      mark.hidden = m.phase !== 'over'
       fire.hidden = aim.hidden = reload.hidden = !live
       el('reticle').hidden = !submitted
       el('reticle').style.borderColor = locked ? '#bdff57' : ''
       el('meters').hidden = !live
       meters(me.hp, me.ammo, gun.mag, me.reload, 500)
-      const result = el('roomResult')
-      result.hidden = m.phase !== 'over'
-      if (!result.hidden) {
-        const ranks = m.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.score - a.p.score)
-        result.textContent = ranks
-          .map(
-            ({ p, i }, k) =>
-              k +
-              1 +
-              '. ' +
-              (i === m.i ? 'You' : 'P' + (i + 1)) +
-              '  ' +
-              p.score +
-              ' pts · ' +
-              p.wins +
-              ' wins',
-          )
-          .join('\n')
-      }
       if (me.hp < hp) {
         sfx.zap(0)
       }

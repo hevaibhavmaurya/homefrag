@@ -1,10 +1,11 @@
+import { closeSession, showSession } from './sessionPanel.ts'
 import { layout, restore } from '../../../packages/roommap/layout.ts'
 import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import * as T from 'three'
 import { MATCH, reloadSeconds } from '../../../packages/content/index.ts'
 import type { AnchoredWaves } from '../../../packages/sim/anchored.ts'
 import { Fx } from './fx.ts'
-import { sfx } from './audio.ts'
+import { sfx, rotors } from './audio.ts'
 import { MAT } from './models.ts'
 import { save, buzz } from './device.ts'
 
@@ -293,6 +294,7 @@ export class RoomGear {
   finish(w: AnchoredWaves) {
     if (this.finished) return
     this.finished = true
+    rotors(0, 0)
     const old = save.read()
     const record = [
       ...(old.record || []),
@@ -308,20 +310,22 @@ export class RoomGear {
       xp: (old.xp || 0) + xp,
     })
     window.dispatchEvent(new Event('roomscore'))
-    const results = document.getElementById('roomResult')!
-    results.hidden = false
-    results.textContent =
-      'Wave ' +
-      w.wave +
-      '  /  ' +
-      w.score +
-      ' pts  /  ' +
-      Math.round((100 * this.hits) / Math.max(1, this.shots)) +
-      '% accuracy  /  +' +
-      xp +
-      ' XP'
-    document.getElementById('mark')!.hidden = false
-    document.getElementById('mark')!.textContent = 'Play again'
+    showSession({
+      mode: 'Solo  /  Wave ' + w.wave,
+      title: w.score > (old.best || 0) ? 'New best score' : 'Run complete',
+      detail: '+' + xp + ' XP',
+      stats: [
+        ['Score', w.score],
+        ['Wave', w.wave],
+        ['Drones', w.kills],
+        ['Accuracy', Math.round((100 * this.hits) / Math.max(1, this.shots)) + '%'],
+      ],
+      onPrimary: () => {
+        closeSession()
+        document.getElementById('mark')!.click()
+      },
+      onLeave: () => document.getElementById('exit')!.click(),
+    })
     sfx.over()
   }
   constructor(scene: T.Scene, map: Surfaces, patrol: Patrol) {

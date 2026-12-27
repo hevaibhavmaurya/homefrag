@@ -21,11 +21,10 @@ with sync_playwright() as pw:
         clearCameraPipelineModules(){},stop(){window.stopped=true},run(){pipeline.onStart()}
     }
     """))
-    p.goto(os.getenv('HOMEFRAG_URL','http://localhost:3000'))
+    p.goto(os.getenv('HOMEFRAG_URL','http://localhost:3000/?test=arena'))
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true')
-    p.tap('#start')
-    p.tap('#tracked')
+    p.tap('#roomPlay')
     p.wait_for_function('!!window.pipeline')
     # No level floor in view, so the room still opens after a short scan.
     p.evaluate('pipeline.onUpdate()')

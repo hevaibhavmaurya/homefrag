@@ -10,7 +10,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(60000)
     errors=[]
     p.on('pageerror',lambda e: errors.append(str(e)))
-    p.goto('http://localhost:3000')
+    p.goto('http://localhost:3000/?test=arena')
     p.wait_for_function('!!window.homefrag')
     p.evaluate('homefrag.manual=true;homefrag.tick(.016)')
     p.screenshot(path='/tmp/camMenu.png')
@@ -37,11 +37,10 @@ with sync_playwright() as pw:
         print(a,b,rotation,flush=True)
         assert (-rotation[0] if a else rotation[1])>.35
     p.click('#pause')
-    p.click('#quit')
+    p.click('[data-quit]')
     assert p.evaluate('document.querySelector("video").srcObject===null')
     p.evaluate("navigator.mediaDevices.getUserMedia=async()=>{throw new Error('Denied')};true")
     p.click('#start')
-    p.click('#classic')
     p.wait_for_function("homefrag.aim.status==='Checking' || homefrag.aim.status==='No signal'")
     p.evaluate('sensor(5,90);sensor(0,90)')
     p.wait_for_function("document.querySelector('#cameraError').textContent.includes('Camera unavailable')")

@@ -34,7 +34,8 @@ export class Grenades {
     this.path.visible = false
   }
   async load() {
-    if (this.world) return
+    // The offline build only runs waves, which never use throwable physics.
+    if (import.meta.env.MODE === 'standalone' || this.world) return
     const R = (this.engine = await (loading ??=
       import('@dimforge/rapier3d-deterministic-compat').then(async ({ default: r }) => {
         await r.init()

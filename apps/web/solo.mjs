@@ -2,6 +2,7 @@ import { build } from 'vite'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 const bundle = await build({
   configFile: false,
+  mode: 'standalone',
   plugins: [
     {
       name: 'offline-solo',
@@ -15,7 +16,10 @@ const bundle = await build({
     write: false,
     assetsInlineLimit: 9000000,
     copyPublicDir: false,
-    rolldownOptions: { input: 'src/main.ts', output: { format: 'iife', inlineDynamicImports: true } },
+    rolldownOptions: {
+      input: 'src/main.ts',
+      output: { format: 'iife', inlineDynamicImports: true },
+    },
   },
 })
 const chunks = bundle.output.filter((f) => f.type === 'chunk')
