@@ -1,0 +1,344 @@
+import * as T from 'three'
+import { density, flightMs, separation } from '../../../packages/sim/cameraItems.ts'
+import type { Duel } from '../../../packages/sim/duel.ts'
+import type { Action } from '../../../packages/protocol/index.ts'
+import { Aim } from './device.ts'
+import { throwable } from './throwables.ts'
+import { GUNS } from '../../../packages/content/index.ts'
+import { detonate, distantShot, sfx, uiTap } from './audio.ts'
+import mist from './media/smoke-4x1.webp'
+
+export type Snapshot = Pick<
+  Duel,
+  'players' | 'format' | 'phase' | 'start' | 'winner' | 'round' | 'casts' | 'timeout'
+> & { now: number; i: number; paused: boolean }
+const el = (id: string) => document.getElementById(id)!
+const clamp = T.MathUtils.clamp
+const texture = new Image()
+texture.src = mist
+
+export function liveField(send: (a: Action) => void, leave: () => void, reduced: boolean) {
+  const overlay = el('overlay'),
+    pause = el('pauseAR') as HTMLButtonElement
+  const motion = new Aim()
+  void motion.start()
+  const q = new T.Quaternion(),
+    angles = new T.Euler(0, 0, 0, 'YXZ'),
+    last = new T.Quaternion(),
+    delta = new T.Quaternion()
+  let lean = 0,
+    sway = 0,
+    dip = 0,
+    pulse = 0,
+    previous = 500,
+    lastRound = '',
+    throwAge = 9
+  const sheet = document.createElement('section')
+  sheet.id = 'liveBreak'
+  sheet.hidden = true
+  sheet.innerHTML =
+    '<article><small></small><h2>Match paused</h2><p></p><div><button data-sound></button><button data-tilt>Recenter</button><button data-quit>Leave match</button></div><button data-resume>Resume</button></article>'
+  const resume = sheet.querySelector<HTMLButtonElement>('[data-resume]')!,
+    sound = sheet.querySelector<HTMLButtonElement>('[data-sound]')!
+  const soundLabel = () => (sound.textContent = el('sound').textContent)
+  soundLabel()
+  const tilt = sheet.querySelector<HTMLButtonElement>('[data-tilt]')!
+  tilt.onclick = () => {
+    uiTap()
+    if (!motion.seen || motion.stale) void motion.start()
+    else motion.recentre()
+  }
+  sound.onclick = () => {
+    el('sound').click()
+    soundLabel()
+  }
+  sheet.querySelector<HTMLButtonElement>('[data-quit]')!.onclick = leave
+  resume.onclick = () => {
+    uiTap()
+    send({ type: 'timeout', active: false })
+  }
+  pause.onclick = () => {
+    uiTap()
+    send({ type: 'timeout', active: true })
+  }
+  const blood = document.createElement('div')
+  blood.id = 'liveDamage'
+  const belt = document.createElement('div')
+  belt.id = 'liveBelt'
+  belt.innerHTML =
+    '<button data-kind="frag"><svg viewBox="0 0 32 32"><path d="M12 10V5h9l6 7M8 16h16M8 22h16M13 11v17m6-17v17"/><rect x="7" y="10" width="18" height="19" rx="8"/></svg><span>Frag</span></button><button data-kind="smoke"><svg viewBox="0 0 32 32"><path d="M12 9V6h7v3M9 14h14M9 24h14M17 4c1-5 9 2 11-3"/><rect x="9" y="9" width="14" height="20" rx="3"/></svg><span>Smoke</span></button><output></output>'
+  const buttons = Array.from(belt.querySelectorAll('button')),
+    readout = belt.querySelector('output')!
+  const layer = document.createElement('canvas')
+  layer.id = 'liveMist'
+  layer.width = 576
+  layer.height = 288
+  const ctx = layer.getContext('2d')!
+  overlay.before(layer)
+  overlay.prepend(blood)
+  overlay.append(belt, sheet)
+  let hold: HTMLButtonElement | null = null,
+    down = 0,
+    lock = -1,
+    range = 3,
+    sampled = -Infinity,
+    wasLive = false
+  function release() {
+    hold = null
+    readout.textContent = ''
+  }
+  for (const b of buttons) {
+    b.onpointerdown = (e) => {
+      if (!wasLive || hold || b.disabled) return
+      b.setPointerCapture(e.pointerId)
+      down = performance.now()
+      hold = b
+      sfx.pin()
+    }
+    b.onpointercancel = b.onlostpointercapture = () => {
+      if (b === hold) release()
+    }
+    b.onpointerup = () => {
+      if (!wasLive || hold !== b) return
+      const age = performance.now() - sampled
+      send({
+        type: 'cast',
+        kind: b === buttons[0] ? 'frag' : 'smoke',
+        target: lock,
+        age: clamp(age, 0, 10000),
+        range,
+        travel: travel(performance.now()),
+      })
+      release()
+    }
+  }
+  // A tap follows the estimated range of a centred rival. Hold to choose a distance.
+  function travel(now: number) {
+    return now - down < 200
+      ? clamp(lock >= 0 ? range : 3, 1, 7)
+      : clamp(1 + (now - down - 200) * 0.005, 1, 7)
+  }
+  const moving = new Map<string, { ball: T.Group; impact: boolean; angle: number }>()
+  const ammo: number[] = []
+  let dirty = false,
+    serverAt = 0,
+    frameAt = 0
+
+  function effects(m: Snapshot, time: number, scene: T.Scene) {
+    if (dirty) {
+      ctx.clearRect(0, 0, 576, 288)
+      dirty = false
+    }
+    const keys = new Set<string>()
+    for (const c of m.casts) {
+      const key = c.owner + c.kind
+      keys.add(key)
+      const own = c.owner === m.i,
+        incoming = c.target === m.i,
+        smoke = c.kind === 'smoke'
+      // Spectators of a scanned opponent see the plume around that opponent.
+      // Never assign damage based on this local display estimate.
+      const d = !own && !incoming && lock >= 0 && lock === c.target ? range : separation(c, m.i)
+      const age = time - c.at
+      let fx = moving.get(key)
+      if (!fx) {
+        fx = { ball: throwable(smoke ? 1 : 0), impact: false, angle: angles.y }
+        moving.set(key, fx)
+        if (own && age < flightMs) {
+          sfx.toss()
+          throwAge = 0
+        }
+        scene.add(fx.ball)
+      }
+      const ball = fx.ball
+      ball.visible = age < flightMs && (own || incoming)
+      const yaw = fx.angle - angles.y
+      if (ball.visible) {
+        const t = clamp(age / flightMs, 0, 1)
+        const z = own ? 0.33 + c.travel * t : Math.max(0.42, c.range - c.travel * t)
+        ball.position.set(
+          (own ? -0.13 * (1 - t) : 0) - Math.sin(yaw) * z,
+          -0.1 + 0.48 * 4 * t * (1 - t) - 1.05 * t * t,
+          -Math.cos(yaw) * z,
+        )
+        ball.rotation.set(8 * t, 4 * t, 3 * t)
+      }
+      if (age < flightMs) continue
+      if (!fx.impact) {
+        fx.impact = true
+        if (age - flightMs < 650) detonate(c.kind, Number.isFinite(d) ? d : 9)
+      }
+      if (!Number.isFinite(d)) continue
+      const t = (age - flightMs) / 1000
+      const x = 288 - Math.sin(yaw) * 334 * Math.min(1, d / 2)
+      const y = 158 + Math.min(65, 105 / (d + 0.4))
+      if (!smoke) {
+        if (t > 0.72 || reduced) continue
+        dirty = true
+        const r = (50 + 215 * t) / (1 + d * 0.35)
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, r)
+        glow.addColorStop(0, '#fff7cb')
+        glow.addColorStop(0.42, '#ff7922')
+        glow.addColorStop(1, '#a9300000')
+        ctx.globalAlpha = Math.exp(-5 * t)
+        ctx.fillStyle = glow
+        ctx.fillRect(0, 0, 576, 288)
+        ctx.fillStyle = '#ffbd69'
+        for (let k = 0; k < 18; k++)
+          ctx.fillRect(
+            x + Math.cos(k * 4) * r * 1.4,
+            y - Math.abs(Math.sin(k * 9)) * r * 2 + 170 * t * t,
+            3,
+            2,
+          )
+        ctx.globalAlpha = 1
+        continue
+      }
+      const amount = density(c, time, d),
+        size = (130 + 290 * Math.min(1, t * 0.85)) / (0.7 + d * 0.29)
+      if (!amount) continue
+      dirty = true
+      ctx.globalAlpha = amount * 0.74
+      ctx.fillStyle = '#abb2b6'
+      ctx.fillRect(0, 0, 576, 288)
+      const w = texture.naturalWidth / 4
+      if (w)
+        for (let k = 0; k < 13; k++) {
+          const a = k * 2.4 + (reduced ? 0 : t * 0.16)
+          ctx.globalAlpha = Math.min(0.86, amount * 1.7)
+          ctx.drawImage(
+            texture,
+            (k % 4) * w,
+            0,
+            w,
+            texture.naturalHeight,
+            x + size * (Math.sin(a) * 0.43 - 0.5),
+            y + size * (Math.cos(a) * 0.25 - 0.56) - Math.min(87, t * 17),
+            size,
+            size,
+          )
+        }
+      ctx.globalAlpha = 1
+    }
+    for (const [key, fx] of moving)
+      if (!keys.has(key)) {
+        fx.ball.removeFromParent()
+        moving.delete(key)
+      }
+  }
+  return {
+    suspend() {
+      release()
+      wasLive = false
+    },
+    recentre() {
+      motion.recentre()
+      last.identity()
+      q.identity()
+      lean = sway = dip = 0
+    },
+    blocking: () => !!hold || throwAge < 0.46,
+    update(
+      m: Snapshot,
+      live: boolean,
+      target: number,
+      metres: number,
+      at: number,
+      dt: number,
+      now: number,
+      scene: T.Scene,
+    ) {
+      const me = m.players[m.i],
+        timeout = m.timeout
+      const round = String(m.round)
+      if (serverAt !== m.now) {
+        m.players.forEach((p, i) => {
+          if (i !== m.i && ammo[i] > p.ammo && !m.paused && m.now - serverAt < 550)
+            distantShot(GUNS[p.weapon].model)
+          ammo[i] = p.ammo
+        })
+        serverAt = m.now
+        frameAt = now
+      }
+      if (lastRound !== round) {
+        previous = 500
+        pulse = 0
+        lastRound = round
+        throwAge = 9
+      }
+      if (previous > me.hp) {
+        pulse = Math.min(1, pulse + 0.5 + (previous - me.hp) / 240)
+        sfx.hurt()
+      }
+      previous = me.hp
+      const frozen = !!timeout || m.paused
+      if (!frozen) {
+        pulse *= Math.exp(-3.5 * dt)
+        throwAge += dt
+      }
+      const injury = clamp((400 - me.hp) / 400, 0, 1)
+      blood.style.opacity = String(Math.min(0.96, injury * 0.73 + pulse * (reduced ? 0.16 : 0.76)))
+      blood.classList.toggle('down', !me.hp)
+      pause.hidden = m.phase !== 'fight' || !!timeout || !me.hp
+      pause.disabled = !live || me.timeoutUsed
+      pause.title = me.timeoutUsed ? 'One pause per round' : 'Pause match'
+      sheet.hidden = !timeout
+      if (timeout) {
+        tilt.textContent =
+          motion.seen && !motion.stale
+            ? 'Recenter'
+            : motion.status === 'Checking'
+              ? 'Checking…'
+              : 'Enable tilt'
+        const mine = timeout.by === m.i
+        sheet.querySelector('small')!.textContent =
+          'ROUND ' + m.round + '   /   P' + (timeout.by + 1) + ' CALLED TIME'
+        sheet.querySelector('p')!.textContent = m.paused
+          ? 'Reconnecting…'
+          : 'Everyone resumes in ' + Math.ceil(Math.max(0, timeout.at + 20000 - m.now) / 1000) + 's'
+        resume.hidden = !mine
+        resume.disabled = m.paused
+      }
+      if (!live && hold) release()
+      wasLive = live
+      lock = target
+      range = metres
+      sampled = at
+      belt.hidden = !live
+      buttons.forEach((b, i) => {
+        const count = i ? me.smokes : me.frags
+        b.disabled = !count || !!me.reload || m.now < me.cool
+        const text = (i ? 'Smoke ' : 'Frag ') + count
+        if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text
+      })
+      if (hold) readout.textContent = travel(now).toFixed(1) + ' m'
+      if (!motion.stale && !frozen) motion.update(dt, q)
+      angles.setFromQuaternion(q, 'YXZ')
+      delta.copy(last).invert().multiply(q)
+      if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w)
+      last.copy(q)
+      const follow = 1 - Math.exp(-26 * dt)
+      lean += (clamp(angles.z, -0.85, 0.85) - lean) * follow
+      sway += (clamp(delta.y / Math.max(dt, 0.008), -2, 2) - sway) * follow
+      dip += (clamp(delta.x / Math.max(dt, 0.008), -2, 2) - dip) * follow
+      if (!m.paused) effects(m, timeout?.at ?? m.now + clamp(now - frameAt, 0, 50), scene)
+    },
+    pose(model: T.Group, zoom: number, kick: number) {
+      const scale = (reduced ? 0.25 : 1) * (1 - 0.93 * zoom)
+      const lower = Math.sin(Math.PI * Math.min(1, throwAge / 0.52))
+      model.position.x += scale * (lean * 0.041 + sway * 0.009)
+      model.position.y -= scale * (Math.abs(lean) * 0.021 + dip * 0.008) + lower * 0.12
+      model.rotation.z += scale * (-lean * 0.48 + sway * 0.042 - kick * 0.027) - lower * 0.25
+      model.rotation.y += scale * (sway * 0.033 - kick * 0.012)
+      model.rotation.x -= scale * dip * 0.029 + lower * 0.31
+    },
+    dispose() {
+      motion.stop()
+      pause.onclick = null
+      pause.hidden = true
+      pause.disabled = false
+      for (const fx of moving.values()) fx.ball.removeFromParent()
+      for (const node of [layer, sheet, belt, blood]) node.remove()
+    },
+  }
+}

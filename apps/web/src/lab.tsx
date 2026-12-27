@@ -23,7 +23,16 @@ import { rotors, initAudio, sfx, reportShot } from './audio.ts'
 import { useEffect } from 'react'
 type State = Pick<
   Duel,
-  'projectiles' | 'blasts' | 'format' | 'players' | 'phase' | 'round' | 'start' | 'winner'
+  | 'casts'
+  | 'timeout'
+  | 'projectiles'
+  | 'blasts'
+  | 'format'
+  | 'players'
+  | 'phase'
+  | 'round'
+  | 'start'
+  | 'winner'
 > & {
   walls: Surfaces['walls']
   supplyAt: number
@@ -553,7 +562,7 @@ function Controls() {
   const [input, set] = useState(invite)
   const [format, setFormat] = useState<Format>('duel')
   const seats = m?.players.length ?? 2
-  const { code, count, step, error, ar, busy } = useLab()
+  const { code, count, step, error, busy } = useLab()
   const duel = !!code && seats === 2
   const local = m?.players[m.i]
   useEffect(() => {
@@ -571,7 +580,7 @@ function Controls() {
   const ready = m?.players.filter((p) => p.ready).length ?? 0
   const full = !!m && count === seats
   const team = m?.format.startsWith('teams')
-  const mode = m?.players.find((x) => x.ready)?.ready
+
   const values = Object.keys(formats) as Format[]
   const cycle = (delta: number) =>
     setFormat(values[(values.indexOf(format) + delta + values.length) % values.length])
@@ -711,43 +720,14 @@ function Controls() {
                 }}
               />
             </div>
-            {full && !busy && !local?.ready && duel && (!mode || mode === 'range') && (
-              <button
-                id="duel"
-                onClick={() => {
-                  initAudio()
-                  act({ type: 'ready', mode: 'range', weapon })
-                }}
-              >
-                {mode ? 'Ready · Target duel' : 'Target duel'}
-              </button>
-            )}
-            {ar && full && !busy && (!mode || mode === 'room') && (
-              <button onClick={() => launch('room')}>Depth AR</button>
-            )}
-            {busy || local?.ready ? (
-              <button onClick={() => (stopCamera ? stopCamera() : act({ type: 'leave' }))}>
-                Cancel ready
-              </button>
-            ) : null}
-            {(!mode || mode === 'camera') && (
-              <button
-                className="launch"
-                id="cameraReady"
-                disabled={busy || !full}
-                onClick={prepareCamera}
-              >
-                {!full
-                  ? 'Waiting for players'
-                  : local?.ready
-                    ? 'You are ready'
-                    : busy
-                      ? 'Starting…'
-                      : duel
-                        ? 'Ready · Camera 1v1'
-                        : 'Ready · Camera match'}
-              </button>
-            )}
+            <button
+              className="launch"
+              id="cameraReady"
+              disabled={!full || !!m.paused}
+              onClick={() => (busy || local?.ready ? stopCamera?.() : prepareCamera())}
+            >
+              {busy || local?.ready ? 'Cancel' : 'Play'}
+            </button>
           </div>
         </div>
       )}
@@ -759,20 +739,22 @@ function Controls() {
               : 'Play in the same room. Share your four-letter code with friends.'
             : !full
               ? 'Tap Invite to share your room.'
-              : mode === 'range'
-                ? 'Both players choose Target duel. Tap the moving target.'
-                : mode === 'room'
-                  ? 'Mark the same two spots on the floor in order.'
-                  : busy && !local?.ready
-                    ? 'Allow camera access. Loading player detection…'
-                    : local?.ready
-                      ? 'Waiting for the other players. The countdown starts automatically.'
-                      : duel
-                        ? 'Both tap Ready. Centre your friend to scan their outfit. Keep others out of view.'
-                        : 'Tap Ready. In play, centre each player and tap their P number to learn their outfit.')}
+              : busy && !local?.ready
+                ? 'Allow camera access. Loading player detection…'
+                : local?.ready
+                  ? 'Waiting for the other players. The countdown starts automatically.'
+                  : duel
+                    ? 'Tap Play, then centre your friend to scan. Keep others out of view.'
+                    : 'Tap Play, then centre each player and tap their number to scan.')}
       </footer>
       {location.search.includes('test=arena') && (
         <aside>
+          {full && duel && (
+            <button id="duel" onClick={() => act({ type: 'ready', mode: 'range', weapon })}>
+              Target test
+            </button>
+          )}
+          {full && <button onClick={() => launch('room')}>Depth test</button>}
           {step * 10} cm{' '}
           <button onClick={move}>{step === 4 ? 'Reset cube' : 'Move cube +10 cm'}</button>
           <button onClick={() => launch('cube')}>AR cube</button>

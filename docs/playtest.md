@@ -1,22 +1,22 @@
 # Homefrag playtest and remaining work
 
-## Choosing a mode
+## Friend matches
 
-Open Squads in landscape over HTTPS. Set the format on the host, join on every phone, then choose a weapon. In team rooms, two opposite seats can accept a swap before anyone is ready. Pick the actual solid shirt colour for each participant. Use different colours and keep anyone outside the game out of view.
+Open Squads in landscape over HTTPS. Choose a format, invite friends and pick a weapon. When every seat is filled, each player taps Play and allows camera access. Motion access adds weapon sway. Opposite team seats can swap before anyone starts. Target and depth experiments are only available with `?test=arena`.
 
-| Mode | What counts as a hit | Limit |
-| --- | --- | --- |
-| Camera, 2 to 6 players | One visible pose, a recent matching torso colour in consecutive samples, a body zone and a living rival on the other side | Lighting, occlusion, similar clothing and camera processing can produce misses or mistaken hits. There is no position proof. |
-| Depth | A projected phone pose, matching depth, body zone and shirt plus the server's ray and cover checks | Every phone needs WebXR camera access and CPU depth. Mark A and B on the same level floor in the same order. |
-| Target duel | The server compares a tap with a moving target | Two players, no camera or tracking. |
+Centre your friend to scan their outfit in a duel. In group matches, centre one player and tap their number. Use distinct clothing and keep bystanders out of the play area. Similar clothing, poor lighting and an incorrect initial scan can cause false hits. All pose and outfit processing stays on the phone. The server trusts client detection claims.
 
-In depth matches the first seat can mark walls by aiming at both floor endpoints while others finish calibration. The reset arrow clears shared cover. Hold the reticle over the supply marker to claim a magazine. The server handles the nine-second respawn, frag bounces, cover checks and damage. Camera-only rooms have no shared physical coordinates, so shared pickups, cover and frags are confined to depth mode.
+- Tap Frag or Smoke to throw at the scanned rival's estimated range. A tap without a lock uses 3 m and cannot assign frag damage to a player. Hold to choose a distance between 1 and 7 m, then release. Each player has one of each per round.
+- Flight takes 1.1 seconds. Frags deal up to 225 damage to one confirmed rival and fall off to zero at 2.6 m from the estimated landing. Smoke grows, screens shots and dissipates over 7.5 seconds. The thrower and target see distance-weighted effects. Other players can see the cloud when tracking that rival.
+- Camera matches estimate distance from shoulder span at release. There is no shared physical coordinate system, wall collision, or tracking of a target moving away after release. Compare estimates against floor marks on each phone. Check that a missed throw never damages an unrelated player.
+- Pause freezes the match for everyone. Each player can call one 20-second pause per round and resume it early. Turning the phone upright suspends local input while the match continues. Return to landscape to play.
+- Check weapon tilt in both landscape orientations, automatic fire, smoke overlap, low-health feedback, background music, mute, and reduced effects on physical phones.
 
-A dropped connection reserves the seat and pauses play for up to 25 seconds. Keep the tab open. Leaving deliberately, closing the page, rotating out of a session or restarting the server can end a match. After a match, every player must choose Play again for the next countdown.
+A dropped connection reserves the seat and pauses play for up to 25 seconds. Keep the tab open. Leaving deliberately, closing the page, or restarting the server can end a match. After a match, every player must choose Play again for the next countdown.
 
 ## Room play
 
-Mark floor segments for cover. Pause to save or restore up to three local layouts. For each reload, place the drone at the same physical point with the phone facing the same direction. Verify alignment and clear outdated marks. Only marked segments persist. The brief depth scan and furniture detections stay on the device. Furniture recognition needs WebXR camera access, CPU depth and the optional model from the vision setup. High and Ultra use volumetric smoke. Lower settings use sprites.
+Mark floor segments for cover. Pause to save or restore up to three local layouts. For each reload, place the drone at the same physical point with the phone facing the same direction. Verify alignment and clear outdated marks. Only marked segments persist. The brief depth scan and furniture detections stay on the device. Furniture recognition needs WebXR camera access, CPU depth and the optional model from the vision setup. Drone waves have no grenade controls.
 
 ## Progress
 

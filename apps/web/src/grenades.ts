@@ -74,6 +74,7 @@ export class Grenades {
     this.clouds = []
   }
   hold() {
+    if (!this.game.range) return
     if (!this.world) {
       this.game.on.toast('Loading physics…')
       this.load().catch(() => this.game.on.toast('Physics unavailable'))

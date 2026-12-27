@@ -1,6 +1,7 @@
 import { reloadSeconds, GUNS, MATCH } from '../content/index.ts'
 import type { Shirt } from '../tracking/shirt.ts'
 import { Surfaces } from '../roommap/surfaces.ts'
+import { type Cast, flightMs, cloudMs, screened, separation } from './cameraItems.ts'
 import { Throw, blastDamage } from './throw.ts'
 const point = ([x, y, z]: Vec) => ({ x, y, z })
 // A rival leaning out can be hit on the part that shows. The body stands
@@ -34,6 +35,8 @@ export interface Fighter {
   reload: number
   rescue: number
   ready: Mode | null
+  smokes: number
+  timeoutUsed: boolean
   frags: number
   baseline?: number
   mismatch?: boolean
@@ -46,6 +49,8 @@ function fresh(): Fighter {
     hp: MATCH.health,
     wins: 0,
     frags: 1,
+    smokes: 1,
+    timeoutUsed: false,
     score: 0,
     weapon: 3,
     ammo: 30,
@@ -208,7 +213,74 @@ export class Duel {
     p.weapon = weapon
     if (this.players.every((p) => p.ready === mode)) this.begin(now)
   }
+  casts: Cast[] = []
+  timeout: { by: number; at: number } | null = null
+  setTimeoutState(i: number, now: number, active: boolean) {
+    const p = this.players[i]
+    if (this.phase !== 'fight' || p.ready !== 'camera') return
+    if (active) {
+      if (this.timeout || !p.hp || p.timeoutUsed || now < this.start) return
+      p.timeoutUsed = true
+      this.timeout = { by: i, at: now }
+    } else if (this.timeout?.by === i) {
+      this.shiftTimers(now - this.timeout.at)
+      this.timeout = null
+    }
+  }
+  shiftTimers(delta: number) {
+    this.start += delta
+    if (this.supplyAt) this.supplyAt += delta
+    for (const p of this.players) {
+      delete p.pose
+      if (p.reload) p.reload += delta
+      if (p.rescue) p.rescue += delta
+      if (p.cool) p.cool += delta
+    }
+    for (const shot of this.projectiles) shot.next += delta
+    for (const c of this.casts) c.at += delta
+    if (this.timeout) this.timeout.at += delta
+  }
+  cast(
+    i: number,
+    now: number,
+    item: Pick<Cast, 'kind' | 'target' | 'travel' | 'range'> & { age: number },
+  ) {
+    const p = this.players[i],
+      other = this.players[item.target]
+    const stock = item.kind === 'frag' ? 'frags' : 'smokes'
+    if (
+      this.timeout ||
+      this.phase !== 'fight' ||
+      now < this.start ||
+      p.ready !== 'camera' ||
+      !p.hp ||
+      !p[stock] ||
+      p.reload ||
+      now < p.cool
+    )
+      return
+    const target =
+      other?.hp &&
+      other.ready === 'camera' &&
+      item.age <= 300 &&
+      side(this.format, i) !== side(this.format, item.target) &&
+      !screened(this.casts, now, i, item.target)
+        ? item.target
+        : -1
+    p[stock]--
+    p.cool = now + 550
+    this.casts.push({
+      owner: i,
+      at: now,
+      kind: item.kind,
+      target,
+      range: item.range,
+      travel: item.travel,
+    })
+  }
   begin(now: number) {
+    this.casts = []
+    this.timeout = null
     this.projectiles = []
     this.blasts = []
     this.supplyAt = 0
@@ -219,6 +291,8 @@ export class Duel {
       delete p.pose
       Object.assign(p, {
         frags: 1,
+        smokes: 1,
+        timeoutUsed: false,
         ammo: mag,
         spare: mag * 2,
         cool: 0,
@@ -229,10 +303,30 @@ export class Duel {
     }
   }
   tick(now: number) {
+    if (this.timeout) {
+      if (now - this.timeout.at < 20000) return
+      this.setTimeoutState(this.timeout.by, now, false)
+    }
     if (this.phase === 'break' && now >= this.start) {
       this.round++
       this.begin(now)
     }
+    if (this.phase !== 'fight') return
+    for (const c of this.casts) {
+      if (c.resolved || c.kind !== 'frag' || now < c.at + flightMs || c.target < 0) continue
+      const victim = this.players[c.target]
+      const damage = Math.min(
+        victim.hp,
+        Math.round(225 * Math.max(0, 1 - separation(c, c.target) / 2.6)),
+      )
+      if (damage) this.damage(c.owner, c.target, now, damage)
+      // Mark a resolved frag without losing its recipient for the blast visual.
+      c.resolved = true
+      if (this.phase !== 'fight') break
+    }
+    this.casts = this.casts.filter(
+      (c) => now - c.at < flightMs + (c.kind === 'frag' ? 950 : cloudMs),
+    )
     if (this.phase !== 'fight') return
     for (const shot of this.projectiles) {
       const { owner, sim } = shot
@@ -329,6 +423,7 @@ export class Duel {
         shot.age <= 300 &&
         (p.shirt ? !!shot.shirt : shot.targetIndex !== undefined) &&
         other?.ready === 'camera' &&
+        !screened(this.casts, now, i, index) &&
         other.hp &&
         side(this.format, i) !== side(this.format, index) &&
         other.shirt === shot.shirt

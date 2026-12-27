@@ -95,15 +95,7 @@ function resume(code: string) {
   if (!since) return
   const delta = Date.now() - since
   const m = matches.get(code)!
-  m.start += delta
-  if (m.supplyAt) m.supplyAt += delta
-  for (const p of m.players) {
-    delete p.pose
-    if (p.reload) p.reload += delta
-    if (p.rescue) p.rescue += delta
-    if (p.cool) p.cool += delta
-  }
-  for (const shot of m.projectiles) shot.next += delta
+  m.shiftTimers(delta)
 }
 function remove(code: string, seat: Seat) {
   const list = seats.get(code)
@@ -233,6 +225,9 @@ io.on('connection', (socket) => {
     const list = seats.get(code)!
     const i = list.findIndex((s) => s.id === socket.id)
     if (i < 0 || i >= match.players.length) return
+    if (event.type === 'timeout') match.setTimeoutState(i, now, event.active)
+    if (match.timeout && event.type !== 'leave') return
+    if (event.type === 'cast') match.cast(i, now, event)
     if (event.type === 'loadout') {
       if (match.phase !== 'lobby' || match.players[i].ready) return
       match.players[i].weapon = event.weapon

@@ -498,3 +498,77 @@ test('a rival leaning out is hittable only on the part that shows', () => {
   assert.equal(shoot(across(2.4), 'head'), 0)
   assert.ok(shoot(null, 'chest') > 0)
 })
+
+import { density, screened } from '../../../packages/sim/cameraItems.ts'
+function cameraRoom() {
+  const m = new Duel('teams4')
+  for (let i = 0; i < 4; i++) m.ready(i, 'camera', 0, 0, undefined, undefined, true)
+  return m
+}
+const cast = { type: 'cast', kind: 'frag', target: 1, age: 15, range: 3, travel: 3 }
+test('camera throws validate inputs, spend one item and resolve once after flight', () => {
+  assert(action.safeParse(cast).success)
+  for (const invalid of [
+    { travel: 10 },
+    { range: -1 },
+    { target: 9 },
+    { age: -1 },
+    { kind: 'other' },
+  ])
+    assert(!action.safeParse({ ...cast, ...invalid }).success)
+  const m = cameraRoom()
+  m.cast(0, 1500, cast)
+  assert.equal(m.casts.length, 0)
+  m.cast(0, 2100, cast)
+  m.cast(0, 2700, cast)
+  assert.equal(m.casts.length, 1)
+  m.tick(3199)
+  assert.equal(m.players[1].hp, 500)
+  m.tick(3200)
+  m.tick(3510)
+  assert.equal(m.players[1].hp, 275)
+  assert.equal(m.players[0].score, 225)
+  m.begin(4900)
+  assert.equal(m.players[0].frags, 1)
+  assert.equal(m.casts.length, 0)
+})
+test('unconfirmed, stale, out of range and friendly throws cannot damage anyone', () => {
+  for (const change of [{ target: -1 }, { target: 2 }, { age: 301 }, { travel: 7 }]) {
+    const m = cameraRoom()
+    m.cast(0, 2100, { ...cast, ...change })
+    m.tick(3300)
+    assert(m.players.every((p) => p.hp === 500))
+  }
+})
+test('smoke builds, screens confirmed hits, falls off with range and dissipates', () => {
+  const m = cameraRoom()
+  m.cast(0, 2100, { ...cast, kind: 'smoke' })
+  const cloud = m.casts[0]
+  assert.equal(density(cloud, 3000, 0), 0)
+  assert(density(cloud, 4200, 0) > density(cloud, 4200, 3))
+  assert.equal(density(cloud, 4200, 7), 0)
+  assert(screened(m.casts, 4200, 1, 0))
+  assert(!screened(m.casts, 4200, 2, 3))
+  assert.equal(m.fire(1, 4200, { ...hit, targetIndex: 0 }), 0)
+  m.tick(10800)
+  assert.equal(m.casts.length, 0)
+  assert.equal(m.fire(1, 10800, { ...hit, targetIndex: 0 }), 40)
+})
+test('shared pause freezes the fuse, survives reconnect and expires automatically', () => {
+  const m = cameraRoom()
+  m.cast(0, 2100, cast)
+  m.setTimeoutState(1, 2300, true)
+  m.setTimeoutState(2, 3500, false)
+  m.shiftTimers(2000)
+  m.tick(24299)
+  assert(m.timeout)
+  assert.equal(m.players[1].hp, 500)
+  m.tick(24300)
+  assert(!m.timeout)
+  m.setTimeoutState(1, 24400, true)
+  assert(!m.timeout)
+  m.tick(25199)
+  assert.equal(m.players[1].hp, 500)
+  m.tick(25200)
+  assert.equal(m.players[1].hp, 275)
+})

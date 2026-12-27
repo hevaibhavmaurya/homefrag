@@ -294,7 +294,7 @@ export class Game {
     this.aiming = false
     this.release()
     this.clear()
-    void this.grenades.load().catch(() => this.on.toast('Grenades unavailable'))
+    if (this.range) void this.grenades.load().catch(() => this.on.toast('Grenades unavailable'))
     this.empty = 0
     this.crateTimer = 0
     this.aiming = false
