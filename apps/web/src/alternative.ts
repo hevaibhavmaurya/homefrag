@@ -1,4 +1,5 @@
 import { quarterTurn } from './sideways.ts'
+import { muzzleFlash } from './muzzle.ts'
 import { handPose } from './ballistics.ts'
 import { closeSession } from './sessionPanel.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
@@ -155,6 +156,7 @@ export async function alternative(
     const toHud = new THREE.Matrix4()
     const weapon = equipped(gun.g)
     mount.add(weapon)
+    const flare = muzzleFlash(weapon)
     const rig = {
       grip: weapon.getObjectByName('triggerHand')!,
       model: gun.model,
@@ -475,6 +477,7 @@ export async function alternative(
             0.16 * (1 - zoom) + 0.48 * lift,
             -0.06 * (1 - zoom) - 1.12 * lift,
           )
+          flare(gun.muzzle, elapsed, zoom, window.homefrag.game.calm)
           articulate(rig, elapsed, fraction)
           handPose(weapon, document.body.classList.contains('mirror'))
           gear?.pose(weapon, aimRotation, dt, zoom)

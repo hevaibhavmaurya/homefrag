@@ -6,6 +6,7 @@ import { Fx } from './fx.ts'
 import { StepScan } from '../../../packages/roommap/scan.ts'
 import { buzz, save } from './device.ts'
 import { cameraDuel } from './cameraDuel.ts'
+import { muzzleFlash } from './muzzle.ts'
 import { handPose } from './ballistics.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
@@ -233,6 +234,7 @@ function RangeGun({ weapon }: { weapon: number }) {
       })
     const gun = window.homefrag.game.guns[weapon],
       model = equipped(gun.g)
+    const flare = muzzleFlash(model)
     const rig = {
       model: gun.model,
       ammo: Number(gun.mag),
@@ -261,6 +263,7 @@ function RangeGun({ weapon }: { weapon: number }) {
         ? T.MathUtils.clamp(1 - (p.reload - m.now) / (reloadSeconds(gun) * 1000), 0, 1)
         : 0
       const lift = Math.sin(Math.PI * r)
+      flare(gun.muzzle, elapsed, 0, window.homefrag.game.calm)
       articulate(rig, elapsed, r)
       model.position.set(0.105, -0.148 + 0.09 * lift, -0.42 + 0.025 * kick)
       model.rotation.set(0.08 * kick, 0.19 + 0.35 * lift, -0.07 - lift)
@@ -882,7 +885,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
   const dot = (v: T.Vector3): [number, number, number] => [v.dot(axis!), v.y, v.dot(perp)]
 
   const spec = GUNS[selected]
-  const viewGun = equipped(window.homefrag.game.guns[selected].g)
+  const selectedGun = window.homefrag.game.guns[selected]
+  const viewGun = equipped(selectedGun.g)
+  const flare = muzzleFlash(viewGun)
   const rig = {
     grip: viewGun.getObjectByName('triggerHand')!,
     model: spec.model,
@@ -1660,6 +1665,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
                   ? 'B ≥ 40 cm away, same height'
                   : 'Aim ring at A'
       if (hint.textContent !== message) hint.textContent = message
+      flare(selectedGun.muzzle, elapsed, ads, window.homefrag.game.calm)
       renderer.render(scene, cam)
     })
   } catch (err) {

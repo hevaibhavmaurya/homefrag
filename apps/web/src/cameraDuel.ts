@@ -1,3 +1,4 @@
+import { muzzleFlash } from './muzzle.ts'
 import { handPose } from './ballistics.ts'
 import { quarterTurn, viewWidth, viewHeight } from './sideways.ts'
 import { warmDetection, detectionReady, releaseDetection } from './detection.ts'
@@ -118,7 +119,7 @@ export function cameraDuel(
   }
   el('exit').onclick = () => end()
   async function start() {
-    const reduced = save.read().reduced
+    const reduced = window.homefrag.game.calm
     const gun = window.homefrag.game.guns[weapon],
       model = equipped(gun.g)
     const rig = {
@@ -131,14 +132,6 @@ export function cameraDuel(
     }
     const scene = new T.Scene(),
       cam = new T.PerspectiveCamera(48, viewWidth() / viewHeight(), 0.01, 10)
-    const trace = new T.Mesh(
-      new T.BoxGeometry(1, 1, 1),
-      new T.MeshBasicMaterial({ color: 0xffdb93, transparent: true, depthWrite: false }),
-    )
-    const startPoint = new T.Vector3(),
-      endPoint = new T.Vector3()
-    trace.visible = false
-    scene.add(trace)
     const light = new T.DirectionalLight(0xfff3da, 2.7)
     light.position.set(-1, 3, 2)
     scene.add(model, light, new T.HemisphereLight(0xfffaff, 0xb6cada, 2.4))
@@ -161,6 +154,7 @@ export function cameraDuel(
     const flash = new T.PointLight(0xffac58, 0, 1.4)
     flash.position.copy(gun.muzzle)
     model.add(flash)
+    const flare = muzzleFlash(model)
     scene.add(rim)
     const pistol = gun.model === 'sidekick'
     model.position.set(0.1, -0.11, -0.42)
@@ -514,6 +508,7 @@ export function cameraDuel(
       loading = !!me.reload
       rig.ammo = me.ammo
       flash.intensity = !reduced && elapsed < 0.04 ? 0.16 : 0
+      flare(gun.muzzle, elapsed, zoom, reduced)
       elapsed += dt
       if (elapsed > dt) kick *= Math.exp(-gun.recovery * dt)
       const fraction = loading
@@ -542,17 +537,6 @@ export function cameraDuel(
       )
       field.pose(model, zoom, kick)
       handPose(model, document.body.classList.contains('mirror'))
-      trace.visible = !reduced && elapsed < 0.065
-      if (trace.visible) {
-        if (elapsed === dt) {
-          model.localToWorld(startPoint.copy(gun.muzzle))
-          endPoint.set(0, 0, -Math.max(1, locked ? range : 6))
-          trace.position.lerpVectors(startPoint, endPoint, 0.5)
-          trace.lookAt(endPoint)
-          trace.scale.set(0.003, 0.003, startPoint.distanceTo(endPoint))
-        }
-        trace.material.opacity = Math.max(0, 0.75 - elapsed * 9)
-      }
       articulate(rig, elapsed, fraction)
       if (started) {
         if (!quality && ratio > 0.75 && !m.timeout) {

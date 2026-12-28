@@ -239,7 +239,6 @@ export class RoomGear {
     } else if (strikes) w.damage(damage * strikes)
     this.shot(
       gun,
-      local,
       origin,
       this.shotVector,
       target,
@@ -263,7 +262,6 @@ export class RoomGear {
   }
   private shot(
     gun: T.Object3D,
-    local: T.Vector3,
     origin: T.Vector3,
     dir: T.Vector3,
     target: T.Vector3,
@@ -284,7 +282,6 @@ export class RoomGear {
       )
     }
     buzz(12)
-    gun.localToWorld(this.muzzle.copy(local))
     const end = this.aimEnd.copy(origin).addScaledVector(dir, hit ? origin.distanceTo(target) : 6)
     let struck = snagged
     if (snagged) end.copy(this.wallPoint)
@@ -296,8 +293,6 @@ export class RoomGear {
     if (struck) sfx.clank(0)
     if (!this.calm) {
       this.brass.eject(gun)
-      this.fx.flash(this.muzzle, 0xffbb66, 0.18, 0.05)
-      this.fx.tracer(this.muzzle, end)
       if (hit) this.fx.burst(end, 0xffce74, 5, 1.2, 0.018)
       if (struck) this.fx.burst(end, 0xc9c2b4, 7, 0.9, 0.014)
       if (hit && dead) this.fx.explode(target, 0xff6c32, 0.85)

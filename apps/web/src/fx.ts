@@ -1,4 +1,4 @@
-// Explosions, tracers and flashes. Everything is pooled so nothing is created mid-fight.
+// Explosions and flashes. Everything is pooled so nothing is created mid-fight.
 import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import * as T from 'three'
 import { glowSprite, MAT } from './models.ts'
@@ -10,7 +10,6 @@ atlas.generateMipmaps = false
 atlas.minFilter = T.LinearFilter
 const SHARDS = 90,
   SPARKS = 26,
-  TRACERS = 14,
   BLASTS = 6
 const m4 = new T.Matrix4(),
   q = new T.Quaternion(),
@@ -24,7 +23,6 @@ export class Fx {
   next
   mesh
   glows
-  tracers
   blasts
   constructor(scene: T.Scene) {
     this.shards = []
@@ -56,23 +54,6 @@ export class Fx {
       scene.add(o)
       return { o, life: 0, max: 1, size: 1, grow: 0 }
     })
-    const tg = new T.CylinderGeometry(1, 1, 1, 6, 1, true)
-    tg.rotateX(Math.PI / 2)
-    this.tracers = Array.from({ length: TRACERS }, () => {
-      const o = new T.Mesh(
-        tg,
-        new T.MeshBasicMaterial({
-          color: 0xffd866,
-          transparent: true,
-          blending: T.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
-      )
-      o.visible = false
-      scene.add(o)
-      return { o, life: 0 }
-    })
     this.blasts = Array.from({ length: BLASTS }, () => {
       const map = atlas.clone()
       map.repeat.set(1 / 6, 1 / 6)
@@ -84,7 +65,7 @@ export class Fx {
   }
 
   clear() {
-    for (const list of [this.glows, this.blasts, this.tracers])
+    for (const list of [this.glows, this.blasts])
       for (const item of list) {
         item.life = 0
         item.o.visible = false
@@ -107,15 +88,6 @@ export class Fx {
     g.o.visible = true
     g.o.scale.setScalar(size)
     g.o.material.opacity = 1
-  }
-  tracer(from: T.Vector3, to: T.Vector3, width = 0.006) {
-    const t = this.tracers.find((x) => x.life <= 0)
-    if (!t) return
-    t.o.position.copy(from).add(to).multiplyScalar(0.5)
-    t.o.lookAt(to)
-    t.o.scale.set(width, width, from.distanceTo(to))
-    t.life = 0.09
-    t.o.visible = true
   }
   burst(pos: T.Vector3, color: number, count: number, speed: number, size: number) {
     const c = new T.Color(color),
@@ -201,12 +173,6 @@ export class Fx {
         g.o.material.opacity = k
         g.o.scale.setScalar(g.size * (1 + g.grow * (1 - k)))
         g.o.visible = g.life > 0
-      }
-    for (const t of this.tracers)
-      if (t.life > 0) {
-        t.life -= dt
-        t.o.material.opacity = Math.max(0, t.life / 0.09)
-        t.o.visible = t.life > 0
       }
     for (const r of this.blasts)
       if (r.life > 0) {

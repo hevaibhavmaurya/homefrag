@@ -42,6 +42,32 @@ with sync_playwright() as pw:
             assert p.evaluate('homefrag.game.gun.ammo===2 && !homefrag.game.reloading')
         p.evaluate('advance(190)')
         assert p.evaluate('!homefrag.game.reloading')
+    # The flash follows the active barrel, including a fitted brake, and expires.
+    for left in [False, True]:
+        assert p.evaluate("""left=>{
+          const g = homefrag.game
+          document.body.classList.toggle('mirror',left)
+          g.calm=false
+          for (let i=0;i<6;i++){
+            g.fit(i,left,0)
+            g.switchGun(i,true)
+            g.gun.ammo=g.gun.mag
+            g.pose(0.3)
+            g.shoot()
+            g.pose(1/60)
+            const flash=g.hold.getObjectByName('muzzleFlash')
+            if(!flash?.visible || g.fx.tracers?.some(t=>t.o.visible))return false
+            const a=flash.getWorldPosition(g.gun.muzzle.clone())
+            const b=g.gun.g.localToWorld(g.gun.muzzle.clone())
+            if(a.distanceTo(b)>0.001)return false
+            g.pose(.09)
+            if(flash.visible)return false
+          }
+          g.calm=true
+          g.shoot()
+          g.pose(1/60)
+          return !g.hold.getObjectByName('muzzleFlash').visible
+        }""",left),left
     counts=p.evaluate("""()=>[0,1,2,3,4,5,2].map((i,j)=>{
        const g=homefrag.game
        g.switchGun(i,true)
@@ -55,6 +81,17 @@ with sync_playwright() as pw:
     })""")
     assert counts==[1,14,10,13,1,1,1],counts
     print('Held trigger rounds by weapon and AKM semi',counts)
+    assert p.evaluate("""()=>{
+      const g=homefrag.game
+      g.calm=false
+      g.gun.ammo=2
+      g.shoot()
+      g.pose(1/60)
+      const flash=g.hold.getObjectByName('muzzleFlash')
+      if(!flash.visible)return false
+      g.clear()
+      return !flash.visible && !g.muzzleLight.intensity
+    }""")
     assert not errors,errors
     print('Six weapon rigs, interrupted shotgun reload and hand poses passed')
     b.close()

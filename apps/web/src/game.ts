@@ -1,3 +1,4 @@
+import { muzzleFlash } from './muzzle.ts'
 import { handPose, round } from './ballistics.ts'
 import { viewHeight, viewWidth } from './sideways.ts'
 import { articulate } from './arsenal.ts'
@@ -21,7 +22,6 @@ import { buzz } from './device.ts'
 
 const V = () => new T.Vector3()
 const a = V(),
-  b = V(),
   dir = V(),
   right = V()
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
@@ -90,6 +90,7 @@ export class Game {
   scene
   camera
   muzzleLight
+  private flash
   fx
   hold
   gunIx
@@ -177,7 +178,6 @@ export class Game {
     sun.position.set(2, 5, 3)
     this.scene.add(sun)
     this.muzzleLight = new T.PointLight(0xffc870, 0, 5)
-    this.camera.add(this.muzzleLight)
     this.fx = new Fx(this.scene)
     this.grenades = new Grenades(this)
     this.drones = []
@@ -187,6 +187,8 @@ export class Game {
     this.hold = new T.Group()
     this.hold.scale.setScalar(0.83)
     this.camera.add(this.hold)
+    this.hold.add(this.muzzleLight)
+    this.flash = muzzleFlash(this.hold)
     this.guns = GUNS.map((c) => {
       const m = makeGun(c.model)
       m.g.visible = false
@@ -315,6 +317,9 @@ export class Game {
     this.nextWave()
   }
   clear() {
+    this.cycleTime = 2
+    this.flash(this.gun.muzzle, this.cycleTime, 0, this.calm)
+    this.muzzleLight.intensity = 0
     this.fx.clear()
     this.grenades.clear()
     for (const list of [this.drones, this.bolts, this.pickups]) {
@@ -704,10 +709,8 @@ export class Game {
     reportShot(g.model)
     this.cycleTime = 0
     buzz(g.kick > 2 ? 28 : 10)
-    this.muzzleLight.intensity = 5
+    this.muzzleLight.intensity = this.calm ? 0 : 0.16
     this.scene.updateMatrixWorld()
-    const muzzle = g.g.localToWorld(b.copy(g.muzzle)).clone()
-    this.fx.flash(muzzle, 0xffc65a, g.kick > 2 ? 0.34 : 0.2, 0.06)
     const spread = T.MathUtils.degToRad(g.spread) * (this.aiming ? 0.55 : 1)
     let landed = false
     for (let i = 0; i < g.pellets; i++) {
@@ -718,8 +721,6 @@ export class Game {
       dir.y = Math.sin(ang) * r
       dir.normalize().applyQuaternion(this.camera.quaternion)
       const h = this.trace(dir, g.assist)
-      const end = h ? h.point : a.copy(dir).multiplyScalar(6.5).clone()
-      this.fx.tracer(muzzle, end)
       if (h) {
         landed = true
         this.strike(h, g.damage * this.mods.damage)
@@ -939,8 +940,9 @@ export class Game {
     )
     handPose(this.hold, document.body.classList.contains('mirror'))
     this.cycleTime += dt
+    this.flash(g.muzzle, this.cycleTime, z, this.calm)
     articulate(g, this.cycleTime, fraction)
-    this.muzzleLight.position.set(this.hold.position.x, sy, -0.7)
+    this.muzzleLight.position.copy(g.muzzle)
   }
   lastAim = new T.Quaternion()
   delta = new T.Quaternion()
