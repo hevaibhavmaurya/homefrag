@@ -57,7 +57,7 @@ body{position:fixed!important;top:${direction > 0 ? '0' : '100dvh'};left:${direc
 :where(dialog:modal){max-width:calc(100dvh - 24px);max-height:calc(100vw - 24px)}
 dialog:modal{inset:auto!important;left:50vw!important;top:50dvh!important;margin:0!important;translate:-50% -50%;rotate:${direction * 90}deg}
 #panel:modal:has(.matchHall){width:100dvh!important;height:100vw!important}
-body video{position:fixed!important;inset:auto!important;left:50%!important;top:50%!important;width:100vw!important;height:100dvh!important;translate:-50% -50%;rotate:${-direction * 90}deg}`
+body video,body #roomView{position:fixed!important;inset:auto!important;left:50%!important;top:50%!important;width:100vw!important;height:100dvh!important;translate:-50% -50%;rotate:${-direction * 90}deg}`
 }
 const originals = new Map<HTMLStyleElement, string>()
 function apply() {

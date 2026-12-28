@@ -27,12 +27,14 @@ export class Patrol {
   private spin = 0
   private pitch = 0
   private bank = 0
+  private approach = 0
   private waypoint = 0
   private change = 0
   private falling = false
   private impactTime = 0
   private anchor = new V()
   reset() {
+    this.approach = 0
     this.path.reset()
     this.evade = false
     this.retry = 0
@@ -73,6 +75,7 @@ export class Patrol {
     alive: boolean,
     map?: Surfaces,
     now = 0,
+    facing?: Vector3,
   ) {
     if (!this.count) {
       this.anchor.copy(base)
@@ -121,8 +124,36 @@ export class Patrol {
       this.falling = false
       this.velocity.setScalar(0)
       this.spin = this.bank = this.pitch = this.change = 0
+      // Choose a free entry lane once per life. Keep its world position
+      // fixed when the player turns, and try alternate lanes around cover.
+      if (facing) {
+        const forward = Math.atan2(facing.x, facing.z)
+        const entry = ++this.approach
+        for (let n = 0; n < 12; n++) {
+          const angle =
+            forward + (entry * Math.PI) / 2 + ((n % 2 ? 1 : -1) * Math.ceil(n / 2) * Math.PI) / 6
+          const r = 2.15 + radius + 0.28 * Math.sin(entry * 1.7)
+          this.next.set(
+            eye.x + r * Math.sin(angle),
+            base.y + 1.14 + 0.22 * Math.cos(entry * 2),
+            eye.z + r * Math.cos(angle),
+          )
+          if (
+            map &&
+            (map.occupied(this.next, radius + 0.08, now) || map.blocked(eye, this.next, now))
+          )
+            continue
+          this.home.copy(this.next).setY(base.y)
+          this.cursor = this.count - 1
+          break
+        }
+      }
       this.p.copy(this.home)
-      this.p.y = base.y + 1.1
+      this.p.y = base.y + 1.14 + 0.22 * Math.cos(this.approach * 2)
+      this.yaw = Math.atan2(eye.x - this.p.x, eye.z - this.p.z)
+      this.goal.copy(this.p)
+      this.path.reset()
+      this.retry = 0
     }
     const h = MATCH.step
     this.accumulator += dt

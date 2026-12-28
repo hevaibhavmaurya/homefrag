@@ -1,3 +1,4 @@
+import { handPose } from './ballistics.ts'
 import { quarterTurn, viewWidth, viewHeight } from './sideways.ts'
 import { warmDetection, detectionReady, releaseDetection } from './detection.ts'
 import * as T from 'three'
@@ -130,6 +131,14 @@ export function cameraDuel(
     }
     const scene = new T.Scene(),
       cam = new T.PerspectiveCamera(48, viewWidth() / viewHeight(), 0.01, 10)
+    const trace = new T.Mesh(
+      new T.BoxGeometry(1, 1, 1),
+      new T.MeshBasicMaterial({ color: 0xffdb93, transparent: true, depthWrite: false }),
+    )
+    const startPoint = new T.Vector3(),
+      endPoint = new T.Vector3()
+    trace.visible = false
+    scene.add(trace)
     const light = new T.DirectionalLight(0xfff3da, 2.7)
     light.position.set(-1, 3, 2)
     scene.add(model, light, new T.HemisphereLight(0xfffaff, 0xb6cada, 2.4))
@@ -193,14 +202,21 @@ export function cameraDuel(
             point.y = 0.5 + (point.y - 0.5) / crop
             point.z /= crop
           }
-      const matches = tracks.update(data.poses, data.outfits, refs, cam.aspect, data.at)
+      const matches = tracks.update(
+        data.poses,
+        data.outfits,
+        refs,
+        cam.aspect,
+        data.at,
+        m.format === 'duel',
+      )
       const samples: Sighting[] = []
       for (const [i, pose] of data.poses.entries()) {
         const { seat, scale } = matches[i]
         const z = T.MathUtils.clamp(1 / (0.89 * scale), 0.5, 12)
         const look = data.outfits[i]
         const j = look?.upper ? 11 : 23
-        if (seat >= 0 && pose[j] && pose[j + 1]) {
+        if (seat >= 0 && look && pose[j]?.visibility >= 0.65 && pose[j + 1]?.visibility >= 0.65) {
           const x = ((pose[j].x + pose[j + 1].x) / 2 - 0.5) * cam.aspect * z * 0.89
           samples.push({
             seat,
@@ -208,7 +224,7 @@ export function cameraDuel(
             z: Math.round(z * 10) / 10,
           })
         }
-        const part = cameraZone([pose], cam.aspect, scale)
+        const part = cameraZone([pose], cam.aspect, scale, data.foreground?.[i])
         if (part !== 'miss') targets.push({ zone: part, look, range: z, seat })
       }
       const stableViews = stableSightings(samples, prior)
@@ -325,14 +341,20 @@ export function cameraDuel(
         !m.paused &&
         ready &&
         !pending &&
-        now - last > 75 &&
+        now - last >= (ads || held || tap ? 33 : 50) &&
         video.readyState >= 2 &&
         video.currentTime !== lastVideo
       ) {
         const sampledAt = performance.now()
         lastVideo = video.currentTime
-        crop = (ads || range > 4) && ++frameNumber % 4 !== 0 ? 1.55 : 1
-        const w = 384,
+        frameNumber++
+        crop =
+          (ads || range > 4) && range > 2 && frameNumber % 3 !== 0
+            ? 1.45
+            : !seen && frameNumber % 5 === 0
+              ? 1.65
+              : 1
+        const w = (ads || range > 4) && !reduced ? 512 : 384,
           h = Math.round(w / cam.aspect),
           dw = rotation ? h : w,
           dh = rotation ? w : h,
@@ -519,6 +541,18 @@ export function cameraDuel(
         -0.06 * (1 - zoom) - 1.12 * lift,
       )
       field.pose(model, zoom, kick)
+      handPose(model, document.body.classList.contains('mirror'))
+      trace.visible = !reduced && elapsed < 0.065
+      if (trace.visible) {
+        if (elapsed === dt) {
+          model.localToWorld(startPoint.copy(gun.muzzle))
+          endPoint.set(0, 0, -Math.max(1, locked ? range : 6))
+          trace.position.lerpVectors(startPoint, endPoint, 0.5)
+          trace.lookAt(endPoint)
+          trace.scale.set(0.003, 0.003, startPoint.distanceTo(endPoint))
+        }
+        trace.material.opacity = Math.max(0, 0.75 - elapsed * 9)
+      }
       articulate(rig, elapsed, fraction)
       if (started) {
         if (!quality && ratio > 0.75 && !m.timeout) {

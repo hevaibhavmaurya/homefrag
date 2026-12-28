@@ -42,6 +42,17 @@ export function outfit(
     body = [...body, middle(11, 12), middle(23, 24)]
     upper = sample([[body.length - 2, body.length - 1]], 0.23, 0.69, span * 0.31)
   }
+  // Stay within the visible triangle. Sample between its centre and
+  // shoulders, away from the background at the missing corner.
+  else if ([11, 12, 23, 24].filter(ok).length === 3) {
+    const shoulders = ok(11) && ok(12)
+    const pair = shoulders ? [11, 12] : [23, 24]
+    const tip = shoulders ? (ok(23) ? 23 : 24) : ok(11) ? 11 : 12
+    const width = Math.abs(body[pair[0]].x - body[pair[1]].x)
+    body = [...body, middle(pair[0], pair[1])]
+    const mid = body.length - 1
+    upper = sample([shoulders ? [mid, tip] : [tip, mid]], 0.32, 0.56, width * 0.12)
+  }
   const lower = sample(
     [
       [23, 25],

@@ -1,3 +1,4 @@
+import { handPose, round } from './ballistics.ts'
 import { viewHeight, viewWidth } from './sideways.ts'
 import { articulate } from './arsenal.ts'
 import { Grenades } from './grenades.ts'
@@ -13,15 +14,7 @@ import {
   waveRules,
   UPGRADES,
 } from '../../../packages/content/index.ts'
-import {
-  ammoCrate,
-  makeDrone,
-  makeGun,
-  makePickup,
-  makeRoom,
-  glowSprite,
-  glowTexture,
-} from './models.ts'
+import { ammoCrate, makeDrone, makeGun, makePickup, makeRoom, glowTexture } from './models.ts'
 import { Fx } from './fx.ts'
 import { sfx, reportShot } from './audio.ts'
 import { buzz } from './device.ts'
@@ -115,8 +108,6 @@ export class Game {
   trigger = false
   fresh = false
   room?: T.Group
-  boltGeo?: T.SphereGeometry
-  boltMat?: T.MeshBasicMaterial
   stage!: T.Group
   actors!: ReturnType<typeof makeDrone>[]
   drones: Drone[]
@@ -368,7 +359,7 @@ export class Game {
       dist: near ? near.dist : 9,
       hp: c.health * this.rules.toughness,
       max: c.health * this.rules.toughness,
-      fireT: pick(c.fireEvery) + 0.6,
+      fireT: pick(c.fireEvery) / this.rules.tempo + 0.6,
       charge: 0,
       burst: 0,
       burstT: 0,
@@ -393,6 +384,7 @@ export class Game {
       d.spawnT = 7
       this.bossDrone = d
     }
+    if (this.wave === 1 && !this.kills && !this.drones.length) d.az = 0
     if (this.range) {
       d.az = d.el = 0
       d.dist = 3
@@ -434,7 +426,7 @@ export class Game {
       this.drones.length < (this.range ? 1 : this.rules.maxAlive)
     ) {
       this.spawn(this.queue.shift()!)
-      this.spawnT = rand(0.7, 1.5)
+      this.spawnT = rand(0.7, 1.5) / this.rules.tempo
     }
     if (!this.queue.length && !this.drones.length) {
       this.clearT += dt
@@ -488,7 +480,7 @@ export class Game {
         if ((d.charge -= dt) <= 0) {
           d.burst = d.c.burst
           d.burstT = 0
-          d.fireT = pick(d.c.fireEvery)
+          d.fireT = pick(d.c.fireEvery) / this.rules.tempo
         }
       } else if ((d.fireT -= dt) <= 0) {
         d.charge = d.c.charge
@@ -535,22 +527,23 @@ export class Game {
   }
 
   fireBolt(d: Drone) {
-    const g = new T.Group(),
+    const g = round(),
       big = d.type === 'shellback' ? 1.7 : 1
-    g.add(
-      new T.Mesh(
-        (this.boltGeo ||= new T.SphereGeometry(0.045, 12, 8)),
-        (this.boltMat ||= new T.MeshBasicMaterial({ color: 0xfff0c0 })),
-      ),
-      glowSprite(0xff4a16, 0.5),
-    )
     g.scale.setScalar(big)
     d.eye.getWorldPosition(g.position)
+    g.position.y -= d.c.radius * 0.46
+    g.lookAt(0, 0, 0)
+    if (!this.calm) this.fx.flash(g.position, 0xff8733, 0.32, 0.065)
     this.scene.add(g)
     this.bolts.push({
       g,
-      v: a.copy(g.position).negate().normalize().multiplyScalar(d.c.boltSpeed).clone(),
-      damage: d.c.damage,
+      v: a
+        .copy(g.position)
+        .negate()
+        .normalize()
+        .multiplyScalar(d.c.boltSpeed * Math.sqrt(this.rules.tempo))
+        .clone(),
+      damage: Math.round(d.c.damage * Math.sqrt(this.rules.tempo)),
       r: 0.13 * big,
       from: d.pos.clone(),
     })
@@ -944,9 +937,10 @@ export class Game {
       0.152 * (1 - z) + lift * 0.48 + this.lag.y * weight,
       -0.06 * (1 - z) - lift * 1.12 + this.lag.y * 0.28 * weight,
     )
+    handPose(this.hold, document.body.classList.contains('mirror'))
     this.cycleTime += dt
     articulate(g, this.cycleTime, fraction)
-    this.muzzleLight.position.set(sx, sy, -0.7)
+    this.muzzleLight.position.set(this.hold.position.x, sy, -0.7)
   }
   lastAim = new T.Quaternion()
   delta = new T.Quaternion()

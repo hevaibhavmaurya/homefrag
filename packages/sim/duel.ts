@@ -332,7 +332,7 @@ export class Duel {
       })
     }
   }
-  tick(now: number) {
+  tick(now: number, onBlastHit?: (owner: number, damage: number) => void) {
     if (this.timeout) {
       if (now - this.timeout.at < 20000) return
       this.setTimeoutState(this.timeout.by, now, false)
@@ -349,7 +349,10 @@ export class Duel {
         victim.hp,
         Math.round(225 * Math.max(0, 1 - separation(c, c.target) / 2.6)),
       )
-      if (damage) this.damage(c.owner, c.target, now, damage)
+      if (damage) {
+        this.damage(c.owner, c.target, now, damage)
+        onBlastHit?.(c.owner, damage)
+      }
       // Mark a resolved frag without losing its recipient for the blast visual.
       c.resolved = true
       if (this.phase !== 'fight') break
@@ -377,7 +380,10 @@ export class Duel {
         const [x, y, z] = target.pose.p
         if (this.cover.blocked(sim.p, point(target.pose.p), now)) continue
         const dmg = blastDamage(Math.hypot(x - sim.p.x, Math.max(0, sim.p.y - y), z - sim.p.z))
-        if (dmg) this.damage(owner, j, now, Math.min(target.hp, dmg))
+        if (dmg) {
+          const applied = this.damage(owner, j, now, Math.min(target.hp, dmg))
+          onBlastHit?.(owner, applied)
+        }
         if (this.phase !== 'fight') {
           this.projectiles = []
           return

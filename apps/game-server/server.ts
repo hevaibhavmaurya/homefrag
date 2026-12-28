@@ -171,7 +171,10 @@ setInterval(() => {
   for (const [code, m] of matches) {
     if (pauses.has(code)) continue
     if (m.phase === 'fight' || m.phase === 'break') {
-      m.tick(now)
+      m.tick(now, (owner, damage) => {
+        const id = seats.get(code)?.[owner]?.id
+        if (id) io.to(id).emit('damage', damage, 'frag')
+      })
       recordWin(code, m)
       send(code, now)
     }
@@ -329,7 +332,7 @@ io.on('connection', (socket) => {
     if (event.type === 'fire') {
       const damage = match.fire(i, now, event)
       if (damage) {
-        socket.emit('damage', damage)
+        socket.emit('damage', damage, match.players[i].ready === 'range' ? undefined : event.zone)
         recordWin(code, match)
       }
     }

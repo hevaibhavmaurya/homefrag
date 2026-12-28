@@ -27,7 +27,7 @@ Open [homefrag.885870.xyz](https://homefrag.885870.xyz/) on your phone. Hold it 
 
 ### Device support and privacy
 
-Room tracking uses WebXR on compatible Android devices and the separately licensed 8th Wall engine on supported iPhones. Stationary solo uses rotation with a camera background. Menus and camera matches can draw sideways when the browser stays in portrait. For 8th Wall room tracking, turn off Portrait Orientation Lock if prompted.
+Room tracking uses WebXR on compatible Android devices and the separately licensed 8th Wall engine on supported iPhones. Stationary solo uses rotation with a camera background. Menus, solo room tracking and camera matches stay in landscape even with Portrait Orientation Lock enabled. Allow motion access for automatic switching between left and right.
 
 Camera frames and clothing samples stay on the device. The server handles room membership, match events, hit claims and temporary position estimates. Detection can confuse players in poor light or similar outfits. Play with people you trust. Optional guest profiles use a browser cookie and server-side scores. Solo progress and preferences stay in the browser.
 

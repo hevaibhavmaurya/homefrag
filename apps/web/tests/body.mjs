@@ -111,3 +111,49 @@ test('Leg continuity expires and ambiguous crossings clear identity', () => {
   )
   assert.equal(seat(1300, pants), -1)
 })
+
+test('Three torso landmarks support a hit only inside their visible triangle', () => {
+  const partial = { ...joints }
+  delete partial[24]
+  assert.equal(shot(-0.085, 0.22, 3, partial), 'chest')
+  assert.equal(shot(0.14, 0.39, 3, partial), 'miss')
+  const pixels = new Uint8ClampedArray(40000).fill(144)
+  assert.deepEqual(outfit(pose(0, 0, 3, partial), pixels, 100, 100)?.upper, [144, 144, 144])
+})
+test('Partial shirt can still identify a player with one hidden shoulder', () => {
+  const partial = { ...joints }
+  delete partial[11]
+  const pixels = new Uint8ClampedArray(40000).fill(144)
+  assert.deepEqual(outfit(pose(0, 0, 3, partial), pixels, 100, 100)?.upper, [144, 144, 144])
+  delete partial[24]
+  assert.equal(outfit(pose(0, 0, 3, partial), pixels, 100, 100)?.upper, undefined)
+})
+test('Only a visibly nearer hand crossing the face takes priority over a headshot', () => {
+  const body = pose(0, -0.19, 3, { ...joints, 15: [-0.07, -0.19], 19: [0.04, -0.19] })
+  for (const p of body) if (p) p.z = 0
+  body[19].z = body[15].z = -0.04
+  assert.equal(cameraZone([body], 16 / 9), 'limb')
+  body[19].z = body[15].z = 0.04
+  assert.equal(cameraZone([body], 16 / 9), 'head')
+})
+test('A confident background mask vetoes a geometric hit and never creates a hit', () => {
+  const body = pose(0, 0.23, 3)
+  assert.equal(cameraZone([body], 16 / 9, undefined, 0.01), 'miss')
+  assert.equal(cameraZone([body], 16 / 9, undefined, 0.8), 'chest')
+  assert.equal(cameraZone([pose(0.7, 0.23, 3)], 16 / 9, undefined, 1), 'miss')
+})
+
+test('An extended hand reaches along the fingers without expanding sideways or through a fist', () => {
+  const hand = {
+    ...joints,
+    13: [0.3, 0.1],
+    15: [0.56, 0.1],
+    17: [0.637, 0.112],
+    19: [0.646, 0.09],
+    21: [0.609, 0.097],
+  }
+  assert.equal(shot(0.716, 0.09, 3, hand), 'limb')
+  assert.equal(shot(0.716, 0.17, 3, hand), 'miss')
+  assert.equal(shot(0.8, 0.1, 3, hand), 'miss')
+  assert.equal(shot(0.716, 0.09, 3, { ...hand, 17: [0.58, 0.1], 19: [0.59, 0.1] }), 'miss')
+})

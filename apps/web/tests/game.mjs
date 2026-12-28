@@ -524,8 +524,11 @@ test('camera throws validate inputs, spend one item and resolve once after fligh
   assert.equal(m.casts.length, 1)
   m.tick(3199)
   assert.equal(m.players[1].hp, 500)
-  m.tick(3200)
-  m.tick(3510)
+  const hits = []
+  const confirm = (...args) => hits.push(args)
+  m.tick(3200, confirm)
+  m.tick(3510, confirm)
+  assert.deepEqual(hits, [[0, 225]])
   assert.equal(m.players[1].hp, 275)
   assert.equal(m.players[0].score, 225)
   m.begin(4900)

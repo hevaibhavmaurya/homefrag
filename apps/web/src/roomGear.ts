@@ -1,3 +1,4 @@
+import { viewWidth, viewHeight } from './sideways.ts'
 import { closeSession, showSession } from './sessionPanel.ts'
 import { layout, restore } from '../../../packages/roommap/layout.ts'
 import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
@@ -23,13 +24,22 @@ const notice = document.getElementById('noticeAR')!
 import { Incoming } from './incoming.ts'
 import { barrelStop, exposure } from '../../../packages/roommap/sight.ts'
 export class RoomGear {
+  private port = new T.Vector3()
   private incoming: Incoming
   // Smallest visible share worth drawing. Set near zero where depth trims the edge.
   edge = 0.3
   tick(w: AnchoredWaves, dt: number, visible: boolean, from: T.Vector3, eye: T.Vector3) {
     const shot = w.tick(dt, visible)
     if (shot) {
-      this.incoming.launch(from, eye, shot.boltSpeed, shot.damage)
+      this.port.copy(from)
+      this.port.y -= shot.radius * 0.46
+      if (!this.calm) this.fx.flash(this.port, 0xff872a, 0.22, 0.065)
+      this.incoming.launch(
+        this.port,
+        eye,
+        shot.boltSpeed * Math.sqrt(w.rules.tempo),
+        Math.round(shot.damage * Math.sqrt(w.rules.tempo)),
+      )
       sfx.bolt(0)
     }
   }
@@ -93,7 +103,9 @@ export class RoomGear {
     }
     this.lastEye.copy(eye)
     this.stamp = now
-    return now < this.wait || Math.abs(eye.y - this.high) > 0.68
+    if (Math.abs(eye.y - this.high) > 0.68)
+      return 'Height changed · return to a level area or reset'
+    return now < this.wait ? 'Position jumped · hold steady to resume' : ''
   }
   private fx: Fx
   private mag = new T.Group()
@@ -489,7 +501,7 @@ export class RoomGear {
       stats = DRONES.gnat
     if (w.wave > 1 && this.wingWave !== w.wave) {
       this.wingWave = w.wave
-      this.wingHp = stats.health
+      this.wingHp = Math.ceil(stats.health * w.rules.toughness)
       this.wingAttack = 4.6
       this.flank.reset()
     }
@@ -524,7 +536,7 @@ export class RoomGear {
         this.wingAttack -= dt
         if (this.wingAttack <= 0) {
           this.incoming.launch(scout.position, eye, stats.boltSpeed, stats.damage)
-          this.wingAttack = stats.fireEvery[0]
+          this.wingAttack = stats.fireEvery[0] / w.rules.tempo
           sfx.bolt(0)
         }
       }
@@ -559,8 +571,9 @@ export class RoomGear {
     bearing.hidden =
       !w.health || (!behind && Math.abs(screen.x) < 0.95 && Math.abs(screen.y) < 0.95)
     if (!bearing.hidden) {
-      const theta = Math.atan2((behind ? -1 : 1) * screen.x * innerWidth, screen.y * innerHeight)
-      bearing.style.transform = 'rotate(' + theta + 'rad) translateY(-32vh)'
+      const theta = Math.atan2((behind ? -1 : 1) * screen.x * viewWidth(), screen.y * viewHeight())
+      bearing.style.transform =
+        'rotate(' + theta + 'rad) translateY(-' + 0.32 * viewHeight() + 'px)'
     }
     this.clearance = 5
     for (let d = 0.15; d < 1; d += 0.05) {
@@ -593,15 +606,18 @@ export class RoomGear {
     mag.rotation.y = w.elapsed * 1.6
     const p = this.screen.copy(mag.position).applyMatrix4(projection)
     const visible = Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && Math.abs(p.z) < 1
-    mag.visible = w.elapsed >= this.respawn && visible && !blocked?.(mag.position)
+    const near = Math.hypot(eye.x - mag.position.x, eye.z - mag.position.z) < 0.75
+    const available = w.elapsed >= this.respawn && (visible || near) && !blocked?.(mag.position)
+    mag.visible = available && visible
     marker.hidden = !mag.visible
-    if (mag.visible) {
+    if (available) {
       const distance = eye.distanceTo(mag.position)
       marker.style.left = 50 * (1 + p.x) + '%'
       marker.style.top = 50 * (1 - p.y) + '%'
       marker.textContent = distance.toFixed(1) + ' m'
-      this.hold = Math.hypot((p.x * innerWidth) / innerHeight, p.y) < 0.145 ? this.hold + dt : 0
-      if ((distance < 0.95 || this.hold > 0.38) && w.collect()) {
+      this.hold =
+        visible && Math.hypot((p.x * viewWidth()) / viewHeight(), p.y) < 0.145 ? this.hold + dt : 0
+      if ((near || this.hold > 0.38) && w.collect()) {
         this.dropped = false
         this.respawn = w.elapsed + 9
         this.hold = 0
@@ -620,7 +636,7 @@ export class RoomGear {
       w.elapsed < this.message
         ? '+1 MAGAZINE'
         : !w.ammo && !w.reserve
-          ? 'Aim at the magazine to refill · ' + Math.ceil(MATCH.rescueSeconds - w.dry) + 's'
+          ? 'Move near or aim at a magazine · ' + Math.ceil(MATCH.rescueSeconds - w.dry) + 's'
           : !w.reload && w.ammo <= w.gun.mag * 0.22
             ? 'LOW AMMO'
             : ''

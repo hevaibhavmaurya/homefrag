@@ -144,7 +144,11 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
         }
         // With no camera alignment show a representative crossing arc. Only
         // measured bearings determine which way a tracked player appears.
-        const start = own ? -0.3 : bearing(c.owner, observer ? (ally ? -0.53 : 0.53) : 0)
+        const start = own
+          ? document.body.classList.contains('mirror')
+            ? 0.3
+            : -0.3
+          : bearing(c.owner, observer ? (ally ? -0.53 : 0.53) : 0)
         const end = observer ? bearing(c.target, -start * 0.26) : 0
         fx = {
           ball: throwable(smoke ? 1 : 0),
@@ -191,7 +195,17 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       const x = 288 + Math.sin(yaw) * 334 * Math.min(1, d / 2)
       const y = 158 + Math.min(65, 105 / (d + 0.4))
       if (!smoke) {
-        if (t > 0.72 || reduced) continue
+        if (t > 0.94 || reduced) continue
+        // Expanding dust remains local to distant impacts. A near blast washes over the lens.
+        const dust = Math.sin((Math.PI * t) / 0.95) / (1 + d * 0.55)
+        const radius = (95 + 380 * t) / (1 + 0.4 * d)
+        const cloud = ctx.createRadialGradient(x, y - t * 80, 0, x, y - t * 80, radius)
+        cloud.addColorStop(0, '#85796e')
+        cloud.addColorStop(1, '#4b423800')
+        ctx.globalAlpha = dust * 0.72
+        ctx.fillStyle = cloud
+        ctx.fillRect(0, 0, 576, 288)
+        ctx.globalAlpha = 1
         dirty = true
         const r = (50 + 215 * t) / (1 + d * 0.35)
         const glow = ctx.createRadialGradient(x, y, 0, x, y, r)
@@ -219,7 +233,7 @@ export function liveField(send: (a: Action) => void, leave: () => void, reduced:
       const plume = Math.max(amount, density(c, time, 0) * Math.min(0.28, 1.5 / Math.max(1, d)))
       if (!plume) continue
       dirty = true
-      ctx.globalAlpha = amount * 0.74
+      ctx.globalAlpha = amount * 0.78
       ctx.fillStyle = '#abb2b6'
       ctx.fillRect(0, 0, 576, 288)
       const w = texture.naturalWidth / 4

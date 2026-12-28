@@ -40,6 +40,14 @@ with sync_playwright() as pw:
     p.evaluate("document.body.classList.add('mirror')")
     assert p.locator('#shift').bounding_box()['x']<150
     p.set_viewport_size({'width':390,'height':844})
+    p.wait_for_function("document.body.dataset.turn==='1'")
+    p.evaluate('pipeline.onUpdate()')
+    assert p.is_visible('#roomView') and p.is_visible('#shift')
+    assert not p.evaluate('!!window.stopped')
+    assert p.locator('#shift').bounding_box()['y'] < 150
+    p.tap('#aimAR')
+    assert p.evaluate("document.querySelector('#aimAR').classList.contains('lit')")
+    p.tap('#exit')
     p.wait_for_function('window.stopped && document.querySelector("#overlay").hidden')
     assert not errors,errors
     print('Simulated fallback anchor, shots, reload, aim, left hand and rotation passed')

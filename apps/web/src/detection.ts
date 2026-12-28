@@ -13,6 +13,7 @@ export function warmDetection(update?: (text: string) => void) {
   report('Downloading player detection 0%')
   const current = new Worker(new URL('./pose.worker.ts', import.meta.url), {
     type: 'module',
+    name: new URLSearchParams(location.search).get('silhouette') === '1' ? 'silhouette' : 'pose',
   })
   worker = current
   function fail() {

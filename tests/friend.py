@@ -67,9 +67,18 @@ with sync_playwright() as pw:
     if fixture:
         b.wait_for_function("document.querySelector('#hint').dataset.locked==='true'", timeout=15000)
         assert b.inner_text("#reticle")=="BODY"
+    if fixture:
+        b.evaluate("""() => {
+          const label = document.querySelector('#confirmedAR')
+          new MutationObserver(() => {
+            if (label.getAnimations().length) window.hitCue = label.textContent.trim()
+          }).observe(label, {childList:true})
+        }""")
     b.tap("#shift")
     if fixture:
         a.wait_for_function("document.querySelector('#meters b').innerText==='473'", timeout=10000)
+        b.wait_for_function("window.hitCue === 'HIT  27'", timeout=3000)
+        assert not a.locator('#confirmedAR').text_content()
         print("Detected outfit and registered 27 points of chest damage on the other client")
     b.wait_for_function("document.querySelector('#meters').innerText.includes('29/30')")
     b.tap("#reloadAR")

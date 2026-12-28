@@ -1,4 +1,4 @@
-import { MATCH, reloadSeconds, DRONES, GUNS, buildWave } from '../content/index.ts'
+import { MATCH, waveRules, reloadSeconds, DRONES, GUNS, buildWave } from '../content/index.ts'
 
 // Time advances only on tracked frames. The room renderer also coordinates a flanking scout.
 export class AnchoredWaves {
@@ -24,6 +24,7 @@ export class AnchoredWaves {
     this.ammo = this.gun.mag
     this.reserve = limited ? this.gun.mag * 2 : Infinity
   }
+  rules = waveRules(1)
   get enemy() {
     return DRONES[this.kind]
   }
@@ -69,11 +70,12 @@ export class AnchoredWaves {
       if (this.respawn <= 0) {
         if (!this.queue.length) {
           this.queue = buildWave(++this.wave)
+          this.rules = waveRules(this.wave)
           this.hp = Math.min(100, this.hp + 15)
         }
         this.kind = this.queue.shift()!
-        this.health = this.enemy.health
-        this.attack = this.enemy.fireEvery[1]
+        this.health = Math.ceil(this.enemy.health * this.rules.toughness)
+        this.attack = this.enemy.fireEvery[1] / this.rules.tempo
       }
     } else if (!visible) this.hidden += dt
     else {
@@ -82,7 +84,7 @@ export class AnchoredWaves {
       this.hidden = 0
       this.attack -= dt
       if (this.attack <= 0) {
-        this.attack = this.enemy.fireEvery[0]
+        this.attack = this.enemy.fireEvery[0] / this.rules.tempo
         return this.enemy
       }
     }

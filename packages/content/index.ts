@@ -184,7 +184,7 @@ export function buildWave(n: number) {
     add('overseer', 1)
     return list
   }
-  add('gnat', 3 + Math.floor(n * 0.8))
+  add('gnat', 4 + Math.floor(n * 0.8))
   if (n >= 2) add('lancer', Math.floor(n / 2))
   if (n >= 3) add('shellback', Math.floor((n - 1) / 2))
   // shuffle, but always open with something easy
@@ -198,8 +198,9 @@ export function buildWave(n: number) {
 export const waveRules = (n: number) => ({
   maxAlive: Math.min(3 + Math.floor(n / 2), 7),
   // how far round the player drones may appear, in degrees either side
-  arc: Math.min(32 + n * 14, 165),
-  toughness: 1 + Math.max(0, n - 5) * 0.09,
+  arc: 180,
+  tempo: 1 + Math.min(0.65, (n - 1) * 0.08),
+  toughness: 1 + Math.min(1.8, (n - 1) * 0.12),
 })
 
 export interface Mods {

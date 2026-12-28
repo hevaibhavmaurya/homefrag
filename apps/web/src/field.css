@@ -598,7 +598,22 @@ body[data-screen='pause'] #paused {
   top: 73%;
   font-size: 14px;
 }
+#confirmedAR {
+  position: absolute;
+  left: calc(50% + 32px);
+  top: calc(50% - 28px);
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  font: 900 14px/1.3 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #07111fc9;
+}
 #hitAR {
+  z-index: 5;
   opacity: 0;
   width: 32px;
   height: 32px;

@@ -33,6 +33,7 @@ async function start() {
     },
     runningMode: 'VIDEO',
     numPoses: 6,
+    outputSegmentationMasks: self.name === 'silhouette',
     minPoseDetectionConfidence: 0.6,
   })
   URL.revokeObjectURL(files.wasmLoaderPath)
@@ -48,11 +49,25 @@ async function start() {
     }
   }) => {
     const { pixels, at, w, h } = data
-    const result = vision.detectForVideo(new ImageData(pixels, w, h), at)
-    self.postMessage({
-      at,
-      poses: result.landmarks,
-      outfits: result.landmarks.map((body) => outfit(body, pixels, w, h)),
+    // Callback masks belong to MediaPipe and expire on return. Send only
+    // the strongest probability in a small patch at the sight, never pixels.
+    vision.detectForVideo(new ImageData(pixels, w, h), at, (result) => {
+      const foreground = result.segmentationMasks?.map((mask) => {
+        const values = mask.getAsFloat32Array()
+        const x = Math.floor(mask.width / 2),
+          y = Math.floor(mask.height / 2)
+        let peak = 0
+        for (let row = y - 1; row <= y + 1; row++)
+          for (let col = x - 1; col <= x + 1; col++)
+            peak = Math.max(peak, values[row * mask.width + col])
+        return peak
+      })
+      self.postMessage({
+        at,
+        foreground,
+        poses: result.landmarks,
+        outfits: result.landmarks.map((body) => outfit(body, pixels, w, h)),
+      })
     })
   }
   self.postMessage({ ready: true })

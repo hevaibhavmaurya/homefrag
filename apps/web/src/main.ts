@@ -790,20 +790,7 @@ let prev = performance.now(),
   frames = 0
 const displayModel = armoury(game)
 const portrait = matchMedia('(orientation: portrait)')
-const rotate = $('rotatePhone') as HTMLDialogElement
-rotate.oncancel = (e) => e.preventDefault()
-$('rotateLater').onclick = () => rotate.close()
-// Menus work on an upright iPhone, but playing needs the phone itself turned.
-function askToTurn() {
-  if (sideways())
-    $('rotateHelp').textContent =
-      'Turn your phone sideways to play. If the screen stays upright, turn off Portrait Orientation Lock in Control Center.'
-  $('rotateLater').hidden = !sideways()
-  if (!rotate.open) rotate.showModal()
-}
-addEventListener('needlandscape', askToTurn)
 function checkRotation() {
-  if (!portrait.matches && rotate.open) rotate.close()
   aim.recentre()
   game.resize()
 }

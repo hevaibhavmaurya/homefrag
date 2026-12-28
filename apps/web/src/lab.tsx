@@ -4,8 +4,9 @@ import { previewKit } from './kit.ts'
 import { throwable } from './throwables.ts'
 import { Fx } from './fx.ts'
 import { StepScan } from '../../../packages/roommap/scan.ts'
-import { save } from './device.ts'
+import { buzz, save } from './device.ts'
 import { cameraDuel } from './cameraDuel.ts'
+import { handPose } from './ballistics.ts'
 import { RoomGear } from './roomGear.ts'
 import { Patrol, FloorScan } from './flight.ts'
 import { bindSights, meters, roomPause, hurt } from './controls.ts'
@@ -80,16 +81,29 @@ socket.on('duel', (state: State) => {
   }
   useDuel.setState({ state })
 })
-socket.on('damage', (damage: number) => {
-  sfx.hit()
-  if (!el('overlay').hidden)
-    el('hitAR').animate(
-      [
-        { opacity: 1, scale: 1.3 },
-        { opacity: 0, scale: 0.8 },
-      ],
-      190,
-    )
+socket.on('damage', (damage: number, zone?: string) => {
+  const head = zone === 'head'
+  if (head) sfx.crit()
+  else sfx.hit()
+  if (!el('overlay').hidden) {
+    const mark = el('hitAR')
+    const label = el('confirmedAR')
+    const calm = save.read().reduced || matchMedia('(prefers-reduced-motion: reduce)').matches
+    label.textContent = (head ? 'HEADSHOT' : zone === 'frag' ? 'FRAG' : 'HIT') + '  ' + damage
+    label.style.color = head ? '#ffce60' : 'white'
+    buzz(head ? [18, 30, 18] : 16)
+    for (const node of [mark, label]) {
+      for (const animation of node.getAnimations()) animation.cancel()
+      node.animate(
+        [
+          { opacity: 1, scale: calm ? 1 : 1.18 },
+          { opacity: 1, scale: 1, offset: 0.68 },
+          { opacity: 0, scale: 1 },
+        ],
+        node === mark ? 340 : 660,
+      )
+    }
+  }
   useDuel.setState({ damage })
   clearTimeout(dmgTimer)
   dmgTimer = window.setTimeout(() => useDuel.setState({ damage: 0 }), 550)
@@ -396,13 +410,7 @@ function Match({ state: m }: { state: State }) {
     </>
   )
 }
-function needsTurn() {
-  if (innerWidth > innerHeight) return false
-  window.dispatchEvent(new Event('needlandscape'))
-  return true
-}
 function launch(mode: 'cube' | 'drone' | 'room') {
-  if (!useLab.getState().ar && needsTurn()) return
   initAudio()
   el('roomResult').hidden = true
   el('overlay').dataset.mode = mode
@@ -1234,6 +1242,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           (1 - ads) * 0.16 + dip * 0.48,
           (1 - ads) * -0.06 - 1.12 * dip,
         )
+        handPose(viewGun, document.body.classList.contains('mirror'))
         gear?.pose(viewGun, hold.quaternion, dt, ads)
       }
       previousFrame = now
@@ -1325,7 +1334,9 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           }
           stairs.finish(now)
         }
-        const unsafe = stairs.warning(now) || gear?.unsafe(origin, now)
+        const unsafe = stairs.warning(now)
+          ? 'Watch your step · return to a level area or reset'
+          : gear?.unsafe(origin, now)
         if (now < safeAfter || unsafe) {
           loseTracking()
           hold.visible = false
@@ -1334,9 +1345,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
           firing = false
           drone.g.visible = false
           gear?.hide()
-          report = unsafe
-            ? 'Watch your step · return to a level area or reset'
-            : 'Slow down · tracking paused'
+          report = unsafe || 'Position jumped · hold steady to resume'
         } else if (mode === 'drone') {
           const model = fleet.get(waves.kind) ?? makeDrone(waves.kind)
           if (model !== drone) {
@@ -1354,10 +1363,11 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
             axis,
             origin,
             enemy.radius,
-            enemy.drift,
+            enemy.drift * waves.rules.tempo,
             waves.health > 0,
             surfaces,
             now,
+            look,
           )
           for (const r of drone.rotors) r.rotation.y += dt * 28
           ndc.copy(pos).applyMatrix4(proj)
@@ -1637,7 +1647,7 @@ async function startXR(mode: 'cube' | 'drone' | 'room') {
       }
       firing = false
       const message = !pose
-        ? 'Tracking paused'
+        ? 'Tracking paused · hold steady over a lit, textured surface'
         : vision && !vision.ready
           ? vision.status
           : axis

@@ -1,3 +1,4 @@
+import { round } from './ballistics.ts'
 import * as T from 'three'
 import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 
@@ -5,21 +6,7 @@ import type { Surfaces } from '../../../packages/roommap/surfaces.ts'
 // so a delayed frame can't skip a crossing or turn a near miss into a hit.
 export class Incoming {
   private pool = Array.from({ length: 8 }, () => {
-    const mesh = new T.Mesh(
-      new T.SphereGeometry(0.044, 10, 8),
-      new T.MeshBasicMaterial({ color: 0xffed91 }),
-    )
-    const halo = new T.Mesh(
-      new T.SphereGeometry(0.072, 10, 8),
-      new T.MeshBasicMaterial({
-        color: 0xff4d12,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-      }),
-    )
-    halo.scale.z = 2.4
-    mesh.add(halo)
+    const mesh = round()
     mesh.visible = false
     return {
       mesh,

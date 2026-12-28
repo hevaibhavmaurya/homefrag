@@ -85,15 +85,27 @@ with sync_playwright() as pw:
     p.screenshot(path=OUT+'/iphone-settings.png')
     inside('#closeOptions')
     p.tap('#closeOptions')
-    # Playing needs the phone turned, and says so.
+    # Start room tracking with portrait lock and keep the same XR session on both sides.
     p.tap('#roomPlay')
-    p.wait_for_selector('#rotatePhone:modal')
-    assert 'Orientation Lock' in p.inner_text('#rotateHelp')
-    inside('#rotatePhone')
-    p.screenshot(path=OUT+'/iphone-turn.png')
-    p.tap('#rotateLater')
-    assert not p.is_visible('#rotatePhone')
-    p.tap('#roomPlay')
+    p.wait_for_selector('#roomView, #rotatePhone:modal')
+    assert not p.is_visible('#rotatePhone'), 'Room tracking blocked by rotation prompt'
+    p.wait_for_function("document.querySelector('#hint').textContent!=='Starting camera…'")
+    p.wait_for_timeout(1000)
+    for sign in [1,-1,1]:
+        p.evaluate('window.gravity='+str(-sign*9.8))
+        p.wait_for_function('document.body.dataset.turn==="'+str(sign)+'"')
+        fills('#roomView',UPRIGHT)
+        assert p.evaluate("(({width,height})=>[width,height])(document.querySelector('#roomView'))")==[780,1688]
+        inside('#shift,#aimAR,#exit')
+        assert p.is_visible('#shift') and p.is_visible('#aimAR')
+        p.wait_for_function("""sign=>{
+          const camera=XR8.Threejs.xrScene().camera
+          const pivot=camera.getObjectByName('landscapeWeapon')
+          return pivot && Math.abs(pivot.rotation.z+sign*Math.PI/2)<.001
+        }""",arg=sign,timeout=6000)
+    p.screenshot(path=OUT+'/iphone-locked.png')
+    p.tap('#exit')
+    p.wait_for_selector('#roomView',state='detached')
     # Turned: ordinary landscape again.
     p.set_viewport_size(SIDEWAYS)
     p.wait_for_function("getComputedStyle(document.body).transform==='none'")
@@ -116,9 +128,13 @@ with sync_playwright() as pw:
     fills('#roomView',SIDEWAYS)
     assert p.evaluate("(({width,height})=>[width,height])(document.querySelector('#roomView'))")==[1688,780]
     p.screenshot(path=OUT+'/iphone-camera.png')
-    # Turning back upright leaves AR for the sideways menu.
+    # A viewport change must preserve tracking and controls.
     p.set_viewport_size(UPRIGHT)
-    p.wait_for_function("document.querySelector('#overlay').hidden&&!document.querySelector('#roomView')")
+    p.wait_for_function("document.body.dataset.turn==='1'")
+    fills('#roomView',UPRIGHT)
+    assert p.is_visible('#shift')
+    p.tap('#exit')
+    p.wait_for_selector('#roomView',state='detached')
     fills('body',UPRIGHT)
     p.tap('#lab')
     p.get_by_role("button",name="Host",exact=True).tap()
@@ -140,5 +156,5 @@ with sync_playwright() as pw:
         assert not p.is_visible('#rotatePhone')
     p.tap('#exit')
     assert not errors,errors
-    print('Sideways iPhone menus, turn prompt, real landscape and full-screen AR camera passed',flush=True)
+    print('Sideways iPhone menus, locked room tracking, real landscape and full-screen AR camera passed',flush=True)
     b.close()

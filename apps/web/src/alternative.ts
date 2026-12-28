@@ -1,3 +1,5 @@
+import { quarterTurn } from './sideways.ts'
+import { handPose } from './ballistics.ts'
 import { closeSession } from './sessionPanel.ts'
 import { Surfaces } from '../../../packages/roommap/surfaces.ts'
 import { RoomGear } from './roomGear.ts'
@@ -100,11 +102,6 @@ export async function alternative(
   shift.toggleAttribute('data-hold', mode !== 'cube')
   let engine: Engine | undefined,
     closed = false
-  const orientation = matchMedia('(orientation: portrait)')
-  const rotate = () => {
-    if (orientation.matches) quit()
-  }
-  orientation.addEventListener('change', rotate)
   const quit = (reason = '') => {
     if (closed) return
     closed = true
@@ -119,7 +116,6 @@ export async function alternative(
         null
     aim.hidden = reload.hidden = true
     document.removeEventListener('visibilitychange', release)
-    orientation.removeEventListener('change', rotate)
     try {
       engine?.stop()
       engine?.clearCameraPipelineModules()
@@ -151,7 +147,14 @@ export async function alternative(
     const patrol = new Patrol(),
       scan = new FloorScan()
     const fleet = new Map([[waves.kind, drone]])
+    // Keep the video and tracked world in the engine's native coordinates.
+    // Rotate only the camera-mounted weapon and the projection used by the HUD.
+    const mount = new THREE.Group()
+    mount.name = 'landscapeWeapon'
+    const aimRotation = new THREE.Quaternion()
+    const toHud = new THREE.Matrix4()
     const weapon = equipped(gun.g)
+    mount.add(weapon)
     const rig = {
       grip: weapon.getObjectByName('triggerHand')!,
       model: gun.model,
@@ -172,6 +175,7 @@ export async function alternative(
       ads = value
     })
     const dir = new THREE.Vector3()
+    let limitedSince = 0
     let tracking = true,
       scanAt = 0
     const prior = new THREE.Vector3()
@@ -210,10 +214,7 @@ export async function alternative(
         a = pos
         mark.textContent = 'Mark B'
         if (mode === 'cube') return
-        axis = new THREE.Vector3(1, 0, 0)
-          .applyQuaternion(xr.Threejs.xrScene().camera.quaternion)
-          .setY(0)
-          .normalize()
+        axis = new THREE.Vector3(1, 0, 0).applyQuaternion(aimRotation).setY(0).normalize()
       } else {
         pos.sub(a)
         if (Math.abs(pos.y) > 0.1 || pos.setY(0).length() < 0.4) {
@@ -256,7 +257,7 @@ export async function alternative(
           if (mode === 'drone') {
             const { camera } = xr.Threejs.xrScene()
             if (!camera.parent) scene.add(camera)
-            camera.add(weapon)
+            camera.add(mount)
           }
           if (mode === 'drone') {
             gear = new RoomGear(scene, surfaces, patrol)
@@ -267,7 +268,10 @@ export async function alternative(
             mode === 'drone' ? 'Scanning room · pan slowly' : 'Aim at a textured surface and mark A'
         },
         onUpdate: (frame: { processCpuResult?: { reality?: { trackingStatus?: string } } }) => {
-          if (paused()) return
+          if (paused() || !sceneReady || closed) return
+          const angle = (quarterTurn() * Math.PI) / 2
+          mount.rotation.z = -angle
+          aimRotation.copy(xr.Threejs.xrScene().camera.quaternion).multiply(mount.quaternion)
           const status = frame?.processCpuResult?.reality?.trackingStatus
           if (typeof status === 'string')
             tracking = !['LIMITED', 'LOST', 'NOT_AVAILABLE'].includes(status.toUpperCase())
@@ -279,9 +283,17 @@ export async function alternative(
             gear?.hide()
             trackingSince = 0
             scan.reset()
-            hint.textContent = 'Tracking paused · return to the last textured area'
+            limitedSince ||= performance.now()
+            last = performance.now()
+            hint.textContent =
+              performance.now() - limitedSince > 5000
+                ? 'Tracking paused · try brighter light or restart in stationary solo'
+                : status === 'LIMITED'
+                  ? 'Tracking paused · hold steady over a lit, textured floor'
+                  : 'Tracking paused · slowly return to the last tracked area'
             return
           }
+          limitedSince = 0
           if (
             !axis &&
             mode === 'drone' &&
@@ -302,10 +314,7 @@ export async function alternative(
             } else scan.reset()
             if (!axis && now - trackingSince > 1400) {
               const { camera } = xr.Threejs.xrScene()
-              axis = new THREE.Vector3(1, 0, 0)
-                .applyQuaternion(camera.quaternion)
-                .setY(0)
-                .normalize()
+              axis = new THREE.Vector3(1, 0, 0).applyQuaternion(aimRotation).setY(0).normalize()
               a = camera.position
                 .clone()
                 .add(new THREE.Vector3(axis.z, -0.58, -axis.x).multiplyScalar(2.5))
@@ -327,11 +336,12 @@ export async function alternative(
           const now = performance.now(),
             dt = Math.min(0.1, (now - last) / 1000)
           last = now
-          if (gear?.unsafe(camera.position, now)) {
+          const warning = gear?.unsafe(camera.position, now)
+          if (warning) {
             obj.visible = weapon.visible = false
             release()
-            gear.hide()
-            hint.textContent = 'Watch your step · return to a level area or reset'
+            gear?.hide()
+            hint.textContent = warning
             return
           }
           // Sparse visual features are only evidence of cover where observed.
@@ -367,10 +377,11 @@ export async function alternative(
             axis,
             camera.position,
             enemy.radius,
-            enemy.drift,
+            enemy.drift * waves.rules.tempo,
             waves.health > 0,
             surfaces,
             now,
+            camera.getWorldDirection(dir),
           )
           const distance = camera.position.distanceTo(obj.position)
           camera.updateMatrixWorld()
@@ -388,11 +399,12 @@ export async function alternative(
           wallMask?.update(surfaces)
           rotors(
             waves.hp && waves.health ? (obj.visible ? 0.25 : 0.09) / Math.max(1, distance) : 0,
-            screen.z > 1 ? -screen.x : screen.x,
+            (screen.z > 1 ? -1 : 1) * (angle ? -quarterTurn() * screen.y : screen.x),
           )
           const hp = waves.hp,
             charge = waves.attack
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+          if (angle) projection.premultiply(toHud.makeRotationZ(angle))
           gear?.update(
             waves,
             dt,
@@ -420,7 +432,7 @@ export async function alternative(
                   gun.muzzle,
                   camera.position,
                   dir,
-                  camera.quaternion,
+                  aimRotation,
                   obj.position,
                   obj.visible,
                   zoom,
@@ -464,7 +476,8 @@ export async function alternative(
             -0.06 * (1 - zoom) - 1.12 * lift,
           )
           articulate(rig, elapsed, fraction)
-          gear?.pose(weapon, camera.quaternion, dt, zoom)
+          handPose(weapon, document.body.classList.contains('mirror'))
+          gear?.pose(weapon, aimRotation, dt, zoom)
           elapsed += dt
           kick *= Math.exp(-gun.recovery * dt)
           hint.textContent = waves.hp
@@ -486,7 +499,9 @@ if (
 ) {
   const preload = () => {
     for (const file of ['xr.js', 'xr-slam.js']) {
-      void fetch('/v1/xr/' + file, {priority:'low'}).then(r=>r.arrayBuffer()).catch(()=>{})
+      void fetch('/v1/xr/' + file, { priority: 'low' })
+        .then((r) => r.arrayBuffer())
+        .catch(() => {})
     }
   }
   if (window.requestIdleCallback) window.requestIdleCallback(preload)

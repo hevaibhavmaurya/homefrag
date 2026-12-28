@@ -19,6 +19,17 @@ export class Grenades {
     age: number
     kind: number
   }[] = []
+  private haze = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial({
+      color: 0xa7adb1,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  )
+  private dust = 0
   private clouds: { group: T.Group; age: number; material: T.SpriteMaterial }[] = []
   private path = new T.Line(
     new T.BufferGeometry(),
@@ -31,6 +42,10 @@ export class Grenades {
   constructor(game: Game) {
     this.game = game
     game.scene.add(this.path)
+    this.haze.position.z = -0.2
+    this.haze.visible = false
+    this.haze.renderOrder = 1000
+    game.camera.add(this.haze)
     this.path.visible = false
   }
   async load() {
@@ -61,6 +76,8 @@ export class Grenades {
     }
   }
   clear() {
+    this.haze.visible = false
+    this.dust = 0
     this.stock = [2, 1, 1]
     this.aim = this.path.visible = false
     for (const l of this.live) {
@@ -147,9 +164,16 @@ export class Grenades {
       this.live.splice(i, 1)
       this.blast(l.kind, l.mesh.position)
     }
+    this.dust *= Math.exp(-dt * 3.8)
+    let opacity = this.dust
     for (let i = this.clouds.length - 1; i >= 0; i--) {
       const c = this.clouds[i]
       c.age += dt
+      const distance = c.group.position.distanceTo(this.game.camera.position)
+      opacity = Math.max(
+        opacity,
+        0.77 * Math.max(0, 1 - distance / 5) ** 1.4 * Math.min(1, c.age * 2, 6 - c.age),
+      )
       c.group.scale.setScalar(Math.min(1, c.age * 1.7))
       c.group.rotation.y += dt * 0.14
       c.material.opacity = 0.52 * Math.min(1, 6 - c.age)
@@ -159,6 +183,8 @@ export class Grenades {
         this.clouds.splice(i, 1)
       }
     }
+    this.haze.visible = opacity > 0.005
+    this.haze.material.opacity = opacity
   }
   blast(kind: number, p: T.Vector3) {
     const g = this.game
@@ -194,6 +220,7 @@ export class Grenades {
       if (p.length() < 3.5) g.on.toast('Flash nearby')
       return
     }
+    if (!g.calm) this.dust = 0.65 * Math.max(0, 1 - p.length() / 5) ** 2
     g.fx.explode(p, 0xff9823, 2.3)
     for (const d of [...g.drones]) {
       if (d.dead || (d.type === 'overseer' && !d.exposed)) continue
